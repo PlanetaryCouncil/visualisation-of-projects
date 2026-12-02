@@ -2,7 +2,7 @@
 
 A visualisation layer for the projects tracked on the command dashboard. It holds **no data of its own**: it reads one JSON file and draws it. Static site, no build step.
 
-- **Desktop:** one interconnected 3D network. Planetary Council (global governance) sits at the centre. Projects are cubes; standalone, self-sufficient ones are triangular pyramids. A single line is parent → child (`part_of`), a double line is siblings (`connects_to`). Every name is always shown; size is set by hand to shape attention. There is no idle animation: the page draws a frame only when you move, hover or click, so it costs nothing while you read. Click a cube to open it; `←`/`→` step through, `Esc` resets.
+- **Desktop:** one interconnected 3D network. Planetary Council (global governance) sits at the centre. Projects are cubes; standalone, self-sufficient ones are triangular pyramids. A single line is parent → child (`part_of`), a double line is siblings (`connects_to`). Every name is always shown; size is set by hand to shape attention. In multiverse mode there is no idle animation: the page draws a frame only when you move, hover or click, so it costs nothing while you read. Wow mode keeps the rain, the slogans, and the turning cubes. Click a cube to open it; `←`/`→` step through, `Esc` resets.
 - **Mobile (≤ 820px) or no WebGL:** a list in source order with a sticky jump strip.
 
 ## Data
@@ -15,7 +15,7 @@ A visualisation layer for the projects tracked on the command dashboard. It hold
 python3 -m http.server 8000
 ```
 
-Then open http://localhost:8000. Add `?view=list` or `?view=3d` to force a mode.
+Then open http://localhost:8000. The corner switches mode: `?view=work` (the workable map), `?view=wow` (rain, slogans, cubes that keep turning), `?view=list` (the phone list). `?view=3d` still means work. A phone opens the list unless you ask for another mode.
 
 ## Live site
 

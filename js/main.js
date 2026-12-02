@@ -3,7 +3,9 @@
 //
 //   ?src=<url>      read projects from another URL (default: data/projects.json)
 //   ?base=<url>     prefix for project urls that start with "/" (e.g. /basex)
-//   ?view=3d|list   force a mode (default: list on phones, 3D on wider screens)
+//   ?view=work|wow|list   multiverse, the slow wow open, or the list
+//                         (default: list on phones, multiverse on wider screens)
+//                         ?view=3d is the old name for work
 //   ?layout=<url>   saved 3D positions and sizes (default: data/layout.json)
 
 const params = new URLSearchParams(location.search);
@@ -95,6 +97,57 @@ function renderList(model) {
   cards.querySelectorAll('.m-card').forEach((c) => io.observe(c));
 }
 
+const MODES = ['work', 'wow', 'list'];
+
+function modeHref(view) {
+  const q = new URLSearchParams(params);
+  q.set('view', view);
+  return `?${q}`;
+}
+
+function markMode(mode) {
+  for (const a of document.querySelectorAll('[data-mode]')) {
+    a.href = modeHref(a.dataset.mode);
+    if (a.dataset.mode === mode) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+}
+
+/* Matrix rain on the screen edges. Wow mode only. */
+function startRain() {
+  const c = document.getElementById('rain');
+  if (!c || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  c.hidden = false;
+  const ctx = c.getContext('2d');
+  const glyphs = 'アカサタナハマヤラワ0123456789ΣΔΩΨ∞◇△▽PCBXNS'.split('');
+  const size = 14;
+  let cols = [], w = 0, h = 0;
+  const resize = () => {
+    const dpr = Math.min(devicePixelRatio, 2);
+    w = innerWidth; h = innerHeight;
+    c.width = w * dpr; c.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cols = Array.from({ length: Math.ceil(w / size) }, () => Math.random() * -h / size);
+  };
+  resize();
+  addEventListener('resize', resize);
+  let last = 0;
+  const tick = (t) => {
+    requestAnimationFrame(tick);
+    if (c.hidden || document.hidden || t - last < 70) return;
+    last = t;
+    ctx.fillStyle = 'rgba(2, 8, 5, 0.16)';
+    ctx.fillRect(0, 0, w, h);
+    ctx.font = `${size - 2}px "Share Tech Mono", monospace`;
+    for (let i = 0; i < cols.length; i++) {
+      const y = cols[i] * size;
+      ctx.fillStyle = Math.random() < 0.04 ? '#d9ffe6' : '#1fbf62';
+      ctx.fillText(glyphs[(Math.random() * glyphs.length) | 0], i * size, y);
+      cols[i] = y > h && Math.random() > 0.975 ? 0 : cols[i] + 1;
+    }
+  };
+  requestAnimationFrame(tick);
+}
+
 function hasWebGL() {
   try {
     const c = document.createElement('canvas');
@@ -106,16 +159,21 @@ async function boot() {
   const res = await fetch(SOURCE, { cache: 'no-cache' });
   if (!res.ok) throw new Error(`${SOURCE}: ${res.status}`);
   const model = buildModel(await res.json());
-  const forced = params.get('view');
-  const want3D = forced === '3d' || (forced !== 'list' && !matchMedia('(max-width: 820px)').matches);
-  if (want3D && hasWebGL()) {
+  const asked = params.get('view') === '3d' ? 'work' : params.get('view');
+  const phone = matchMedia('(max-width: 820px)').matches;
+  const mode = MODES.includes(asked) ? asked : (phone ? 'list' : 'work');
+  markMode(mode);
+  if (mode !== 'list' && hasWebGL()) {
     try {
-      const { startScene } = await import('./scene.js?v=12');
-      await startScene(model, { neighbours, shortName, statusLabel, layoutUrl: LAYOUT });
+      document.querySelector('.wow-chrome').hidden = mode !== 'wow';
+      if (mode === 'wow') startRain();
+      const { startScene } = await import('./scene.js?v=13');
+      await startScene(model, { neighbours, shortName, statusLabel, layoutUrl: LAYOUT, wow: mode === 'wow' });
       return;
     } catch (err) {
       console.error('3D failed, falling back to list', err);
       document.getElementById('stage').hidden = true;
+      markMode('list');
     }
   }
   renderList(model);

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=12">
+  <link rel="stylesheet" href="css/style.css?v=13">
   <script type="importmap">
   {
     "imports": {
@@ -29,10 +29,23 @@
       <div class="brand-name">MARS ROBERTSON</div>
       <div class="brand-sub">projects multiverse</div>
     </header>
-    <nav class="corner">
+    <nav class="corner modes" aria-label="Mode">
       <button id="btn-reset" type="button" title="Reset view (Esc)">reset</button>
-      <a href="?view=list">list</a>
+      <a href="?view=work" data-mode="work" title="Workable map. Draws a frame only when something changes.">multiverse</a>
+      <a href="?view=wow" data-mode="wow" title="The slow one. Rain, slogans, cubes that keep turning.">wow</a>
+      <a href="?view=list" data-mode="list" title="The list. This is what a phone opens.">list</a>
     </nav>
+
+    <canvas id="rain" aria-hidden="true" hidden></canvas>
+    <div class="wow-chrome" hidden>
+      <div class="wow-title">ENTER THE MULTIVERSE</div>
+      <div class="wow-status">HUMANITY 2.0</div>
+      <footer class="mantra">
+        <div>TECHNOLOGY SERVES CONSCIOUSNESS</div>
+        <div>CONSCIOUSNESS SERVES LIFE</div>
+        <div>LIFE SERVES <span class="love">LOVE</span></div>
+      </footer>
+    </div>
 
     <aside id="panel" class="panel" hidden>
       <button class="panel-close" type="button" aria-label="Close">×</button>
@@ -69,13 +82,17 @@
     <header class="m-head">
       <div class="brand-name">MARS ROBERTSON</div>
       <div class="brand-sub">projects multiverse</div>
-      <nav class="corner"><a href="?view=3d">3d map</a></nav>
+      <nav class="corner modes" aria-label="Mode">
+        <a href="?view=work" data-mode="work" title="Workable map. Draws a frame only when something changes.">multiverse</a>
+        <a href="?view=wow" data-mode="wow" title="The slow one. Rain, slogans, cubes that keep turning.">wow</a>
+        <a href="?view=list" data-mode="list" title="The list. This is what a phone opens.">list</a>
+      </nav>
     </header>
     <nav id="m-nav" class="m-nav" aria-label="Jump to project"></nav>
     <main id="m-cards" class="m-cards"></main>
   </div>
 
   <noscript><p style="color:#7f7;padding:2rem;font-family:monospace">This map needs JavaScript.</p></noscript>
-  <script type="module" src="js/main.js?v=12"></script>
+  <script type="module" src="js/main.js?v=13"></script>
 </body>
 </html>

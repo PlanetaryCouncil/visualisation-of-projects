@@ -32,15 +32,46 @@ button { font: inherit; color: inherit; }
 
 /* ---------- desktop ---------- */
 #stage { position: fixed; inset: 0; overflow: hidden; user-select: none; -webkit-user-select: none; }
-#gl { position: absolute; inset: 0; cursor: grab; }
+#gl { position: absolute; inset: 0; z-index: 1; cursor: grab; }
 #gl:active { cursor: grabbing; }
 #gl.pointing { cursor: pointer; }
-#labels { position: absolute; inset: 0; pointer-events: none; }
+#labels { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+#rain {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; z-index: 2; opacity: .45;
+  -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,.5) 0, transparent 9%, transparent 85%, #000 100%);
+          mask-image: linear-gradient(90deg, rgba(0,0,0,.5) 0, transparent 9%, transparent 85%, #000 100%);
+}
+.wow-title {
+  position: absolute; z-index: 4; top: 28px; left: 50%; transform: translateX(-50%);
+  font-family: var(--display); letter-spacing: .42em; font-size: 14px; color: var(--ink);
+  pointer-events: none; white-space: nowrap; text-shadow: 0 0 12px rgba(57,255,136,.45);
+}
+.wow-status {
+  position: absolute; z-index: 4; left: 30px; bottom: 26px;
+  padding: 12px 16px; border: 1px solid var(--line); border-radius: 6px;
+  background: rgba(2, 12, 7, .9); font-size: 12px; letter-spacing: .18em; color: var(--ink);
+  pointer-events: none;
+}
+.mantra {
+  position: absolute; z-index: 4; left: 50%; bottom: 26px; transform: translateX(-50%);
+  text-align: center; font-family: var(--display); letter-spacing: .42em; font-size: 13px; line-height: 1.75;
+  color: var(--ink-dim); pointer-events: none; text-shadow: 0 0 10px rgba(57,255,136,.35);
+}
+.love { color: var(--love); text-shadow: 0 0 10px rgba(255,59,59,.7); }
+#stage:has(#editor:not([hidden])) .wow-status { visibility: hidden; }
 
 .brand { position: absolute; top: 24px; left: 30px; pointer-events: none; z-index: 2000; }
 .corner { position: absolute; top: 28px; right: 30px; display: flex; gap: 20px; z-index: 2000; }
 .corner a, .corner button { background: none; border: 0; padding: 0; cursor: pointer; font-size: 11px; letter-spacing: .2em; color: var(--ink-dim); text-decoration: none; }
-.corner a:hover, .corner button:hover { color: var(--neon); }
+.corner a:hover, .corner button:hover, .corner a[aria-current="page"] { color: var(--neon); }
+@media (max-width: 820px) {
+  .corner { gap: 12px; right: 12px; flex-wrap: wrap; justify-content: flex-end; max-width: 58vw; }
+  .corner a, .corner button { letter-spacing: .12em; }
+  .wow-title { font-size: 11px; letter-spacing: .22em; }
+  .mantra { font-size: 10px; letter-spacing: .18em; width: 90vw; }
+  .wow-status { left: 12px; bottom: 12px; }
+}
 
 .label {
   position: absolute; left: 0; top: 0; white-space: nowrap;

@@ -1,5 +1,6 @@
-// The 3D map, built for speed: no post-processing, no idle animation, and a
-// frame is drawn only when something changed (orbit, zoom, hover, edit).
+// The 3D map. Multiverse mode draws a frame only when something changed
+// (orbit, zoom, hover, edit). Wow mode keeps drawing: cubes turn, lights
+// travel the lines, and the camera drifts after a still moment.
 //
 // Lines come from the source data:
 //   part_of     -> single line (parent -> child)
@@ -130,7 +131,7 @@ function glowTexture() {
   return tex;
 }
 
-export async function startScene(model, { neighbours, shortName, statusLabel, layoutUrl }) {
+export async function startScene(model, { neighbours, shortName, statusLabel, layoutUrl, wow }) {
   let saved = {};
   try {
     const r = await fetch(layoutUrl, { cache: 'no-cache' });
@@ -248,6 +249,7 @@ export async function startScene(model, { neighbours, shortName, statusLabel, la
     const g = new THREE.Group();
     g.position.copy(n.start);
     g.rotation.set(0.15, (n.rank * 0.7) % Math.PI, 0);
+    n.spin = (seeded(n.name)() - 0.5) * 0.45;
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: NEON, transparent: true, opacity: 0.25, depthWrite: false, blending: THREE.AdditiveBlending }));
     halo.scale.setScalar(n.size * 2);
     g.add(halo);
@@ -339,6 +341,28 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
   }
   const siblingLines = () => model.links.filter((l) => l.kind === 'sibling');
   model.links.forEach(drawLink);
+
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const wowMotion = !!wow && !reduced;
+  const agents = [];
+  const agentAt = new THREE.Vector3();
+  if (wowMotion && model.links.length) {
+    const agentMat = new THREE.SpriteMaterial({ map: glow, color: 0xeafff2, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (const edge of model.links) {
+      const s = new THREE.Sprite(agentMat);
+      s.scale.setScalar(0.7);
+      scene.add(s);
+      agents.push({ s, edge, dir: Math.random() < 0.5 ? 1 : -1, t: Math.random(), speed: 0.06 + Math.random() * 0.08 });
+    }
+  }
+  const along = (l, t, out) => {
+    const pts = l.pts;
+    if (!pts || pts.length < 2) return out.copy(l.a.pos);
+    const f = Math.min(Math.max(t, 0), 1) * (pts.length - 1);
+    const i = Math.min(pts.length - 2, f | 0);
+    return out.copy(pts[i]).lerp(pts[i + 1], f - i);
+  };
+  if (wowMotion) controls.autoRotateSpeed = 0.35;
 
   /* ---------- labels: always on, pinned to one corner of the body ---------- */
   // Pyramids use their apex. Cubes use the top corner furthest right in the
@@ -845,9 +869,38 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
   }
 
   const lastCam = new THREE.Vector3(Infinity, 0, 0);
+  let lastT = performance.now();
+  let lastInteraction = lastT;
+  const poke = () => { lastInteraction = performance.now(); };
+  el.addEventListener('pointerdown', poke);
+  el.addEventListener('wheel', poke, { passive: true });
   function frame() {
     requestAnimationFrame(frame);
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
     if (pendingMove) { setHover(pick(pendingMove)); pendingMove = null; }
+    if (wowMotion && !drag && !document.hidden) {
+      for (const n of model.nodes) if (n.body) n.body.rotation.y += n.spin * dt;
+      for (const a of agents) {
+        if (!model.links.includes(a.edge)) {
+          a.edge = model.links[(Math.random() * model.links.length) | 0];
+          if (!a.edge) continue;
+        }
+        a.t += a.dir * a.speed * dt;
+        if (a.t > 1 || a.t < 0) {
+          const at = a.t > 1 ? a.edge.b : a.edge.a;
+          const options = incident.get(at);
+          const next = options && options.length ? options[(Math.random() * options.length) | 0] : a.edge;
+          a.edge = next;
+          a.dir = next.a === at ? 1 : -1;
+          a.t = a.dir === 1 ? 0 : 1;
+        }
+        along(a.edge, a.t, a.s.position);
+      }
+      controls.autoRotate = !selected && !hovered && !flight && now - lastInteraction > 7000;
+      dirty = true;
+    } else if (wowMotion) controls.autoRotate = false;
     if (flight) {
       const p = Math.min(1, (performance.now() - flight.start) / flight.dur);
       const e = 1 - Math.pow(1 - p, 3);
