@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=13">
+  <link rel="stylesheet" href="css/style.css?v=18">
   <script type="importmap">
   {
     "imports": {
@@ -31,20 +31,39 @@
     </header>
     <nav class="corner modes" aria-label="Mode">
       <button id="btn-reset" type="button" title="Reset view (Esc)">reset</button>
-      <a href="?view=work" data-mode="work" title="Workable map. Draws a frame only when something changes.">multiverse</a>
-      <a href="?view=wow" data-mode="wow" title="The slow one. Rain, slogans, cubes that keep turning.">wow</a>
+      <a href="?view=work" data-mode="work" title="Workable map. Press W to flip with wow.">multiverse</a>
+      <a href="?view=wow" data-mode="wow" title="The showy one. Press W to flip with the workable map.">wow</a>
       <a href="?view=list" data-mode="list" title="The list. This is what a phone opens.">list</a>
     </nav>
 
     <canvas id="rain" aria-hidden="true" hidden></canvas>
     <div class="wow-chrome" hidden>
       <div class="wow-title">ENTER THE MULTIVERSE</div>
-      <div class="wow-status">HUMANITY 2.0</div>
-      <footer class="mantra">
-        <div>TECHNOLOGY SERVES CONSCIOUSNESS</div>
-        <div>CONSCIOUSNESS SERVES LIFE</div>
-        <div>LIFE SERVES <span class="love">LOVE</span></div>
-      </footer>
+      <aside class="side-left">
+        <p class="manifesto">ART · IDEAS · AI<br>MEMES · MAGIC · IMPACT</p>
+        <div id="wow-filters" class="filters"></div>
+        <nav id="wow-index" class="index" aria-label="Projects"></nav>
+      </aside>
+      <div class="legend">
+        <div><i class="sw sw-active"></i>active</div>
+        <div><i class="sw sw-awaiting"></i>awaiting deployment</div>
+        <div><i class="sw sw-done"></i>done</div>
+        <div><i class="sw sw-sale"></i>for sale</div>
+        <div class="legend-sep"></div>
+        <div><i class="ln"></i>parent</div>
+        <div><i class="ln ln-dash"></i>sibling</div>
+        <div><i class="dot"></i>agent in transit</div>
+      </div>
+      <div class="status-box">
+        <div class="status-title">SYSTEM STATUS</div>
+        <div>HUMANITY 2.0</div>
+        <div class="status-line"><span id="status-text">LOADING…</span></div>
+        <div class="bar"><span id="status-bar"></span></div>
+      </div>
+      <div class="here-box">
+        <div class="here-title">YOU ARE HERE</div>
+        <div id="here">THE MULTIVERSE</div>
+      </div>
     </div>
 
     <aside id="panel" class="panel" hidden>
@@ -84,7 +103,7 @@
       <div class="brand-sub">projects multiverse</div>
       <nav class="corner modes" aria-label="Mode">
         <a href="?view=work" data-mode="work" title="Workable map. Draws a frame only when something changes.">multiverse</a>
-        <a href="?view=wow" data-mode="wow" title="The slow one. Rain, slogans, cubes that keep turning.">wow</a>
+        <a href="?view=wow" data-mode="wow" title="The showy one. Bloom, a heart, cubes that keep turning.">wow</a>
         <a href="?view=list" data-mode="list" title="The list. This is what a phone opens.">list</a>
       </nav>
     </header>
@@ -93,6 +112,6 @@
   </div>
 
   <noscript><p style="color:#7f7;padding:2rem;font-family:monospace">This map needs JavaScript.</p></noscript>
-  <script type="module" src="js/main.js?v=13"></script>
+  <script type="module" src="js/main.js?v=18"></script>
 </body>
 </html>

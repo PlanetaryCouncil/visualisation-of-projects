@@ -131,12 +131,19 @@ function glowTexture() {
   return tex;
 }
 
-export async function startScene(model, { neighbours, shortName, statusLabel, layoutUrl, wow }) {
+export async function startScene(model, { neighbours, shortName, statusLabel, layoutUrl, wow, cancelled, view }) {
   let saved = {};
   try {
     const r = await fetch(layoutUrl, { cache: 'no-cache' });
     if (r.ok) saved = await r.json();
   } catch { /* nothing saved: everything is auto-placed */ }
+  if (cancelled?.()) return () => {};
+  const ac = new AbortController();
+  const signal = ac.signal;
+  const trash = [];
+  const on = (target, type, fn, opts) => target.addEventListener(type, fn, { signal, ...(opts || {}) });
+  let raf = 0;
+  let running = true;
   const byName = new Map(model.nodes.map((n) => [n.name, n]));
   const draft = readDraft();
   if (draft?.layout) saved = { ...saved, ...draft.layout };
@@ -159,7 +166,13 @@ export async function startScene(model, { neighbours, shortName, statusLabel, la
   const radii = model.nodes.map((n) => n.start.length()).sort((a, b) => a - b);
   const R = radii[Math.floor(radii.length * 0.85)] + 4;
   const centre = model.nodes.reduce((acc, n) => acc.add(n.start), new THREE.Vector3()).divideScalar(model.nodes.length);
-  const HOME = { pos: centre.clone().add(new THREE.Vector3(0, R * 0.5, R * 1.75)), target: centre };
+  const HOME = { pos: centre.clone().add(new THREE.Vector3(0, R * 0.5, R * 1.75)), target: centre.clone() };
+  if (view?.nodes) {
+    for (const n of model.nodes) {
+      const p = view.nodes[n.name];
+      if (Array.isArray(p) && p.length === 3) n.start = new THREE.Vector3(p[0], p[1], p[2]);
+    }
+  }
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
@@ -179,6 +192,14 @@ export async function startScene(model, { neighbours, shortName, statusLabel, la
   controls.minDistance = 6;
   controls.maxDistance = R * 5;
   controls.maxPolarAngle = Math.PI * 0.85;
+  if (view?.pos && view?.target) {
+    camera.position.fromArray(view.pos);
+    controls.target.fromArray(view.target);
+    const handed = camera.position.distanceTo(controls.target);
+    controls.minDistance = Math.min(controls.minDistance, handed);
+    controls.maxDistance = Math.max(controls.maxDistance, handed);
+    controls.update();
+  }
 
   // Fat-line materials need the canvas size in pixels.
   const fatMaterials = new Set();
@@ -386,12 +407,13 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     const el = document.createElement('div');
     el.className = 'label show' + (n.isCore ? ' core' : '');
     el.textContent = shortName(n.name);
-    el.addEventListener('pointerenter', () => setHover(n));
-    el.addEventListener('pointerleave', () => { if (!drag) setHover(null); });
-    el.addEventListener('pointerdown', (ev) => { if (beginEdit(n, ev)) ev.stopPropagation(); });
-    el.addEventListener('click', () => { if (!justEdited) select(n); });
-    el.addEventListener('wheel', (ev) => onWheel(ev, n), { passive: false });
+    on(el, 'pointerenter', () => setHover(n));
+    on(el, 'pointerleave', () => { if (!drag) setHover(null); });
+    on(el, 'pointerdown', (ev) => { if (beginEdit(n, ev)) ev.stopPropagation(); });
+    on(el, 'click', () => { if (!justEdited) select(n); });
+    on(el, 'wheel', (ev) => onWheel(ev, n), { passive: false });
     labelsEl.append(el);
+    trash.push(el);
     labelFor.set(n, el);
   }
 
@@ -461,13 +483,13 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     visit.hidden = !n.href;
     if (n.href) visit.href = n.href;
     flyToNode(n);
-    history.replaceState(null, '', `#${n.id}`);
+    history.replaceState({ view: 'work' }, '', `${location.pathname}${location.search}#${n.id}`);
     refreshFocus();
   }
   function deselect(home) {
     selected = null;
     panel.hidden = true;
-    history.replaceState(null, '', location.pathname + location.search);
+    history.replaceState({ view: 'work' }, '', location.pathname + location.search);
     if (home) flyTo(HOME.pos, HOME.target);
     refreshFocus();
   }
@@ -475,8 +497,8 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     const N = model.nodes.length;
     select(model.nodes[((selected ? selected.rank : -1) + d + N) % N]);
   };
-  panel.querySelector('.panel-close').addEventListener('click', () => deselect(true));
-  document.getElementById('btn-reset').addEventListener('click', () => deselect(true));
+  on(panel.querySelector('.panel-close'), 'click', () => deselect(true));
+  on(document.getElementById('btn-reset'), 'click', () => deselect(true));
 
   /* ---------- picking ---------- */
   const ray = new THREE.Raycaster();
@@ -573,7 +595,7 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     setHover(n);
     return true;
   }
-  addEventListener('pointermove', (ev) => {
+  on(window, 'pointermove', (ev) => {
     if (!drag || !onPlane(ev)) return;
     if (drag.mode === 'move') {
       drag.n.pos.copy(hitPoint).add(drag.offset);
@@ -584,7 +606,7 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     }
     invalidate();
   });
-  addEventListener('pointerup', (ev) => {
+  on(window, 'pointerup', (ev) => {
     if (!drag) return;
     const { n, mode } = drag;
     drag = null;
@@ -628,7 +650,7 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     onWheel.t = setTimeout(saveDraft, 250);
   }
   // Capture phase on the parent, so a resize never reaches OrbitControls' zoom.
-  host.addEventListener('wheel', (ev) => onWheel(ev), { passive: false, capture: true });
+  on(host, 'wheel', (ev) => onWheel(ev), { passive: false, capture: true });
 
   const snapshot = () => ({
     layout: Object.fromEntries(model.nodes.map((n) => [n.name, { pos: n.pos.toArray().map(round), size: round(n.k) }])),
@@ -764,10 +786,10 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     editorText.value = exportText();
     refreshFocus();
   }
-  relText.addEventListener('input', () => { clearTimeout(applyRelations.t); applyRelations.t = setTimeout(applyRelations, 350); });
+  on(relText, 'input', () => { clearTimeout(applyRelations.t); applyRelations.t = setTimeout(applyRelations, 350); });
   const tidy = () => { clearTimeout(applyRelations.t); applyRelations(); if (relStatus.hidden) writeRelations(); };
-  relText.addEventListener('blur', tidy);
-  relText.addEventListener('keydown', (e) => {
+  on(relText, 'blur', tidy);
+  on(relText, 'keydown', (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       const at = relText.selectionStart, before = relText.value.slice(0, at).split('\n').length;
@@ -790,9 +812,9 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     if (text && was !== 'text') writeRelations();
     if (!text) relStatus.hidden = true;
   };
-  for (const b of toolButtons) b.addEventListener('click', () => setTool(b.dataset.tool));
+  for (const b of toolButtons) on(b, 'click', () => setTool(b.dataset.tool));
   setTool('move');
-  editor.querySelector('.ed-copy').addEventListener('click', async () => {
+  on(editor.querySelector('.ed-copy'), 'click', async () => {
     const box = tool === 'text' ? relText : editorText;      // copy what you see
     box.select();
     try { await navigator.clipboard.writeText(box.value); } catch { document.execCommand('copy'); }
@@ -800,15 +822,15 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     b.textContent = 'copied';
     setTimeout(() => { b.textContent = 'copy'; }, 1200);
   });
-  editor.querySelector('.ed-discard').addEventListener('click', () => {
+  on(editor.querySelector('.ed-discard'), 'click', () => {
     if (!confirm('Throw away your unsaved arrangement?')) return;
     try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
     location.reload();
   });
-  editor.querySelector('.ed-close').addEventListener('click', () => { editor.hidden = true; });
+  on(editor.querySelector('.ed-close'), 'click', () => { editor.hidden = true; });
   if (draft) showEditor();
 
-  addEventListener('keydown', (e) => {
+  on(window, 'keydown', (e) => {
     if (e.target.closest?.('textarea, input')) return;
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); step(1); }
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); step(-1); }
@@ -826,14 +848,14 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
   /* ---------- pointer on the canvas ---------- */
   let down = null, pendingMove = null;
   const el = renderer.domElement;
-  el.addEventListener('pointermove', (ev) => { if (!down && !drag) pendingMove = ev; });
-  el.addEventListener('pointerdown', (ev) => {
+  on(el, 'pointermove', (ev) => { if (!down && !drag) pendingMove = ev; });
+  on(el, 'pointerdown', (ev) => {
     flight = null;
     const n = (ev.altKey || !editor.hidden) ? pick(ev) : null;
     if (n && beginEdit(n, ev)) return;
     down = { x: ev.clientX, y: ev.clientY };
   });
-  el.addEventListener('pointerup', (ev) => {
+  on(el, 'pointerup', (ev) => {
     if (justEdited) { down = null; return; }
     const click = down && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) < 5;
     down = null;
@@ -844,9 +866,9 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     pickLine(l);
     if (!l && selected) deselect(false);
   });
-  el.addEventListener('pointerleave', () => { pendingMove = null; if (!drag) setHover(null); });
+  on(el, 'pointerleave', () => { pendingMove = null; if (!drag) setHover(null); });
 
-  addEventListener('resize', () => {
+  on(window, 'resize', () => {
     W = innerWidth; H = innerHeight;
     camera.aspect = W / H;
     camera.updateProjectionMatrix();
@@ -872,10 +894,11 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
   let lastT = performance.now();
   let lastInteraction = lastT;
   const poke = () => { lastInteraction = performance.now(); };
-  el.addEventListener('pointerdown', poke);
-  el.addEventListener('wheel', poke, { passive: true });
+  on(el, 'pointerdown', poke);
+  on(el, 'wheel', poke, { passive: true });
   function frame() {
-    requestAnimationFrame(frame);
+    if (!running) return;
+    raf = requestAnimationFrame(frame);
     const now = performance.now();
     const dt = Math.min(0.05, (now - lastT) / 1000);
     lastT = now;
@@ -925,7 +948,35 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
   }
 
   refreshFocus();
-  requestAnimationFrame(frame);
+  raf = requestAnimationFrame(frame);
   const fromHash = model.nodes.find((n) => `#${n.id}` === location.hash);
   if (fromHash) select(fromHash);
+  const shot = () => ({
+    pos: camera.position.toArray(),
+    target: controls.target.toArray(),
+    nodes: Object.fromEntries(model.nodes.map((n) => [n.name, n.pos.toArray()])),
+  });
+  const stop = () => {
+    running = false;
+    cancelAnimationFrame(raf);
+    ac.abort();
+    controls.dispose();
+    scene.traverse((o) => {
+      o.geometry?.dispose?.();
+      for (const m of [].concat(o.material || [])) m.dispose?.();
+    });
+    for (const m of fatMaterials) m.dispose?.();
+    renderer.dispose();
+    renderer.domElement.remove();
+    document.getElementById('panel').hidden = true;
+    document.getElementById('editor').hidden = true;
+    for (const el of trash) el.remove();
+  };
+  stop.shot = shot;
+  stop.pause = () => {
+    running = false;
+    cancelAnimationFrame(raf);
+    renderer.domElement.style.pointerEvents = 'none';
+  };
+  return stop;
 }

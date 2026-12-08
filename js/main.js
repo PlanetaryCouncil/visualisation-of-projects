@@ -113,15 +113,43 @@ function markMode(mode) {
   }
 }
 
+function writeUrl(mode, push) {
+  const url = modeHref(mode);
+  const state = { view: mode };
+  if (location.search === url) {
+    history.replaceState(state, '', url + location.hash);
+    return;
+  }
+  if (push) history.pushState(state, '', url);
+  else history.replaceState(state, '', url);
+}
+
+/* A fresh copy per view, so one mode's layout never leaks into the other. */
+function cloneModel(model) {
+  const nodes = model.nodes.map((n) => ({
+    ...n,
+    tags: [...(n.tags || [])],
+    part_of: [...(n.part_of || [])],
+    connects_to: [...(n.connects_to || [])],
+  }));
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const links = model.links.map((l) => ({ a: byId.get(l.a.id), b: byId.get(l.b.id), kind: l.kind }));
+  const core = nodes.find((n) => n.isCore) || nodes[0];
+  core.isCore = true;
+  return { core, nodes, links };
+}
+
 /* Matrix rain on the screen edges. Wow mode only. */
+let stopRain = () => {};
 function startRain() {
+  stopRain();
   const c = document.getElementById('rain');
   if (!c || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   c.hidden = false;
   const ctx = c.getContext('2d');
   const glyphs = 'アカサタナハマヤラワ0123456789ΣΔΩΨ∞◇△▽PCBXNS'.split('');
   const size = 14;
-  let cols = [], w = 0, h = 0;
+  let cols = [], w = 0, h = 0, alive = true;
   const resize = () => {
     const dpr = Math.min(devicePixelRatio, 2);
     w = innerWidth; h = innerHeight;
@@ -132,6 +160,7 @@ function startRain() {
   addEventListener('resize', resize);
   let last = 0;
   const tick = (t) => {
+    if (!alive) return;
     requestAnimationFrame(tick);
     if (c.hidden || document.hidden || t - last < 70) return;
     last = t;
@@ -146,6 +175,11 @@ function startRain() {
     }
   };
   requestAnimationFrame(tick);
+  stopRain = () => {
+    alive = false;
+    removeEventListener('resize', resize);
+    c.hidden = true;
+  };
 }
 
 function hasWebGL() {
@@ -155,28 +189,126 @@ function hasWebGL() {
   } catch { return false; }
 }
 
+let listBuilt = false;
+function showList(model) {
+  if (!listBuilt) {
+    renderList(model);
+    listBuilt = true;
+  } else document.getElementById('list').hidden = false;
+  document.getElementById('stage').hidden = true;
+}
+
 async function boot() {
+  const wowReady = import('./wow.js?v=18');
+  const sceneReady = import('./scene.js?v=18');
   const res = await fetch(SOURCE, { cache: 'no-cache' });
   if (!res.ok) throw new Error(`${SOURCE}: ${res.status}`);
   const model = buildModel(await res.json());
   const asked = params.get('view') === '3d' ? 'work' : params.get('view');
   const phone = matchMedia('(max-width: 820px)').matches;
-  const mode = MODES.includes(asked) ? asked : (phone ? 'list' : 'work');
-  markMode(mode);
-  if (mode !== 'list' && hasWebGL()) {
-    try {
-      document.querySelector('.wow-chrome').hidden = mode !== 'wow';
-      if (mode === 'wow') startRain();
-      const { startScene } = await import('./scene.js?v=13');
-      await startScene(model, { neighbours, shortName, statusLabel, layoutUrl: LAYOUT, wow: mode === 'wow' });
+  let current = null;
+  let token = 0;
+  let stopView = () => {};
+  let bottomOn = false;
+  const toggleBottom = () => {
+    bottomOn = !bottomOn;
+    stopView.setBottom?.(bottomOn);
+  };
+  addEventListener('keydown', (e) => {
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target.closest?.('textarea, input')) return;
+    const key = e.key.toLowerCase();
+    if (key === 'b') {
+      e.preventDefault();
+      toggleBottom();
       return;
+    }
+    if (key !== 'w') return;
+    e.preventDefault();
+    enter(current === 'wow' ? 'work' : 'wow', { push: true });
+  });
+
+  async function enter(mode, { push = false } = {}) {
+    if (!MODES.includes(mode) || mode === current) return;
+    const my = ++token;
+    const prev = stopView;
+    const held = typeof prev.shot === 'function' ? prev.shot() : null;
+    const swap3d = (mode === 'work' || mode === 'wow') && hasWebGL() && !!held;
+    stopView = () => {};
+    if (swap3d) {
+      prev.pause?.();
+      for (const el of document.querySelectorAll('#labels .label')) el.style.visibility = 'hidden';
+    } else prev();
+    if (mode !== 'wow') stopRain();
+    current = mode;
+    markMode(mode);
+    writeUrl(mode, push);
+    document.querySelector('.wow-chrome').hidden = mode !== 'wow';
+    document.getElementById('panel').hidden = true;
+    document.getElementById('editor').hidden = true;
+    document.getElementById('wow-index').replaceChildren();
+    document.getElementById('wow-filters').replaceChildren();
+    if (!swap3d) {
+      document.getElementById('labels').replaceChildren();
+      document.getElementById('gl').replaceChildren();
+    }
+    const sub = document.querySelector('#stage .brand-sub');
+    if (mode !== 'wow') {
+      document.body.classList.remove('wow-on');
+      if (sub) sub.textContent = 'projects multiverse';
+    }
+    try {
+      if (mode === 'list' || !hasWebGL()) {
+        showList(model);
+        if (!hasWebGL() && mode !== 'list') {
+          current = 'list';
+          markMode('list');
+        }
+        return;
+      }
+      document.getElementById('list').hidden = true;
+      document.getElementById('stage').hidden = false;
+      const view = mode === 'wow'
+        ? await (await wowReady).startWow(cloneModel(model), {
+          neighbours, shortName, statusLabel, view: held, bottomOn,
+        })
+        : await (await sceneReady).startScene(cloneModel(model), {
+          neighbours, shortName, statusLabel, layoutUrl: LAYOUT,
+          cancelled: () => my !== token, view: held,
+        });
+      if (my !== token) {
+        view?.();
+        if (swap3d) prev();
+        return;
+      }
+      if (swap3d) prev();
+      stopView = view || (() => {});
+      if (mode === 'wow') startRain();
     } catch (err) {
+      if (my !== token) return;
+      if (swap3d) prev();
       console.error('3D failed, falling back to list', err);
-      document.getElementById('stage').hidden = true;
+      stopView = () => {};
+      showList(model);
+      current = 'list';
       markMode('list');
     }
   }
-  renderList(model);
+
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[data-mode]');
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    enter(a.dataset.mode, { push: true });
+  });
+  addEventListener('popstate', () => {
+    const askedNow = new URLSearchParams(location.search).get('view');
+    const next = askedNow === '3d' ? 'work' : askedNow;
+    enter(MODES.includes(next) ? next : current, { push: false });
+  });
+
+  const mode = MODES.includes(asked) ? asked : (phone ? 'list' : 'work');
+  await enter(mode);
 }
 
 boot().catch((err) => {
