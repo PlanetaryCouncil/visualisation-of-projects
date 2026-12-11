@@ -30,7 +30,7 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 const NEON = 0x39ff88;
 const BORDER_PX = 1.3;                       // border width at size 1
 const SIZE_MIN = 0.4, SIZE_MAX = 4;
-const DRAFT_KEY = 'projects-multiverse:draft-v2';
+const DRAFT_KEY = 'projects-multiverse:draft-v3';
 
 const readDraft = () => { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)) || null; } catch { return null; } };
 const round = (v) => Math.round(v * 10) / 10;
@@ -43,13 +43,20 @@ function seeded(str) {
 
 function layout(model, saved) {
   const N = model.nodes;
-  const rnd = seeded(N.map((n) => n.name).join('|'));
+  const core = N.find((n) => n.isCore) || N[0];
+  const rest = N.filter((n) => n !== core);
+  const radius = 36;
+  const flat = new Map();
+  if (core) flat.set(core, new THREE.Vector3());
+  rest.forEach((n, i) => {
+    const a = -Math.PI / 2 + (i / Math.max(rest.length, 1)) * Math.PI * 2;
+    flat.set(n, new THREE.Vector3(Math.cos(a) * radius, Math.sin(a) * radius, 0));
+  });
   for (const n of N) {
     const s = saved[n.name]?.pos;
     const ok = Array.isArray(s) && s.length === 3;
-    n.fixed = ok || n.isCore;
-    n.p = ok ? new THREE.Vector3(...s) : n.isCore ? new THREE.Vector3()
-      : new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(30);
+    n.fixed = true;
+    n.p = ok ? new THREE.Vector3(...s) : flat.get(n);
     n.v = new THREE.Vector3();
   }
   if (N.some((n) => !n.fixed)) {
@@ -147,11 +154,7 @@ export async function startScene(model, { neighbours, shortName, statusLabel, la
   const byName = new Map(model.nodes.map((n) => [n.name, n]));
   const draft = readDraft();
   if (draft?.layout) saved = { ...saved, ...draft.layout };
-  if (Array.isArray(draft?.lines)) {
-    model.links = draft.lines
-      .map(([a, b, kind]) => ({ a: byName.get(a), b: byName.get(b), kind }))
-      .filter((l) => l.a && l.b && (l.kind === 'parent' || l.kind === 'sibling'));
-  }
+  model.links = [];
 
   if (Array.isArray(draft?.standalone)) {
     const set = new Set(draft.standalone);
@@ -189,17 +192,20 @@ export async function startScene(model, { neighbours, shortName, statusLabel, la
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.12;
+  controls.enablePan = true;
+  controls.screenSpacePanning = true;
   controls.minDistance = 6;
   controls.maxDistance = R * 5;
   controls.maxPolarAngle = Math.PI * 0.85;
+  controls.autoRotateSpeed = 0.35;
   if (view?.pos && view?.target) {
     camera.position.fromArray(view.pos);
     controls.target.fromArray(view.target);
     const handed = camera.position.distanceTo(controls.target);
     controls.minDistance = Math.min(controls.minDistance, handed);
     controls.maxDistance = Math.max(controls.maxDistance, handed);
-    controls.update();
   }
+  controls.update();
 
   // Fat-line materials need the canvas size in pixels.
   const fatMaterials = new Set();
@@ -265,8 +271,8 @@ export async function startScene(model, { neighbours, shortName, statusLabel, la
     n.mats = [{ m: face.material, base: 0.08 }, { m: borderMat, base: 1 }, n.haloMat];
   }
   for (const n of model.nodes) {
-    n.size = n.isCore ? 4.4 : Math.max(1.6, 2.8 - n.rank * 0.05);
-    n.k = THREE.MathUtils.clamp(Number(saved[n.name]?.size) || 1, SIZE_MIN, SIZE_MAX);
+    n.size = 2.6;
+    n.k = 1;
     const g = new THREE.Group();
     g.position.copy(n.start);
     g.rotation.set(0.15, (n.rank * 0.7) % Math.PI, 0);
@@ -383,7 +389,6 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     const i = Math.min(pts.length - 2, f | 0);
     return out.copy(pts[i]).lerp(pts[i + 1], f - i);
   };
-  if (wowMotion) controls.autoRotateSpeed = 0.35;
 
   /* ---------- labels: always on, pinned to one corner of the body ---------- */
   // Pyramids use their apex. Cubes use the top corner furthest right in the
@@ -453,7 +458,11 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
   /* ---------- camera: one short, simple move ---------- */
   let flight = null;
   const flyTo = (pos, target) => {
-    flight = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pos.clone(), t1: target.clone(), start: performance.now(), dur: 450 };
+    flight = {
+      p0: camera.position.clone(), t0: controls.target.clone(),
+      p1: pos.clone(), t1: target.clone(),
+      start: performance.now(), dur: 450,
+    };
     invalidate();
   };
   function flyToNode(n) {
@@ -498,7 +507,6 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     select(model.nodes[((selected ? selected.rank : -1) + d + N) % N]);
   };
   on(panel.querySelector('.panel-close'), 'click', () => deselect(true));
-  on(document.getElementById('btn-reset'), 'click', () => deselect(true));
 
   /* ---------- picking ---------- */
   const ray = new THREE.Raycaster();
@@ -569,10 +577,12 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
 
   // Returns true when the pointer-down started an edit (so orbit/select stay out of it).
   function beginEdit(n, ev) {
+    if (ev.shiftKey) return false;
     const mode = ev.altKey || tool === 'text' ? (editor.hidden && !ev.altKey ? null : 'move') : !editor.hidden ? tool : null;
     if (!mode || ev.button !== 0) return false;
     ev.preventDefault();
     if (mode === 'shape') {
+      remember();
       n.standalone = !n.standalone;
       buildBody(n);
       pickCorner(n);
@@ -584,6 +594,7 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
       return true;
     }
     controls.enabled = false;
+    if (mode === 'move') remember();
     plane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), n.pos);
     const hit = onPlane(ev);
     drag = { n, mode, offset: hit ? n.pos.clone().sub(hit) : new THREE.Vector3() };
@@ -614,7 +625,7 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     preview.visible = false;
     if (mode !== 'move') {
       const target = nodeUnder(ev);
-      if (target && target !== n) toggleLine(n, target, mode);
+      if (target && target !== n) { remember(); toggleLine(n, target, mode); }
     }
     justEdited = true;
     setTimeout(() => { justEdited = false; }, 0);
@@ -636,9 +647,11 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     if (!ev.altKey && editor.hidden) return;
     // Keep resizing the same project while the wheel keeps turning, even after
     // it has grown out from under the pointer.
-    if (performance.now() - wheelAt < 400 && wheelTarget) n = wheelTarget;
+    const burst = performance.now() - wheelAt < 400 && wheelTarget;
+    if (burst) n = wheelTarget;
     n = n || pick(ev);
     if (!n) return;               // over empty space: normal zoom
+    if (!burst) remember();
     wheelTarget = n;
     wheelAt = performance.now();
     ev.preventDefault();
@@ -675,6 +688,41 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     try { localStorage.setItem(DRAFT_KEY, JSON.stringify(snapshot())); } catch { /* private mode */ }
     showEditor();
     if (tool === 'text' && document.activeElement !== relText) writeRelations();
+  }
+  const undoStack = [];
+  const remember = () => {
+    undoStack.push(JSON.stringify(snapshot()));
+    if (undoStack.length > 80) undoStack.shift();
+  };
+  function undo() {
+    const raw = undoStack.pop();
+    if (!raw) return;
+    drag = null;
+    controls.enabled = true;
+    preview.visible = false;
+    const snap = JSON.parse(raw);
+    for (const n of model.nodes) {
+      const row = snap.layout?.[n.name];
+      if (row && Array.isArray(row.pos)) n.pos.set(row.pos[0], row.pos[1], row.pos[2]);
+      if (row && typeof row.size === 'number') n.k = row.size;
+      const stand = Array.isArray(snap.standalone) && snap.standalone.includes(n.name);
+      if (!!n.standalone !== stand) {
+        n.standalone = stand;
+        buildBody(n);
+        pickCorner(n);
+      }
+    }
+    for (const l of [...model.links]) eraseLink(l);
+    for (const row of snap.lines || []) {
+      const A = byName.get(row[0]);
+      const B = byName.get(row[1]);
+      if (!A || !B) continue;
+      const l = { a: A, b: B, kind: row[2] };
+      model.links.push(l);
+      drawLink(l);
+    }
+    saveDraft();
+    refreshFocus();
   }
 
   /* ---------- relations as plain text ----------
@@ -832,10 +880,16 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
 
   on(window, 'keydown', (e) => {
     if (e.target.closest?.('textarea, input')) return;
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
+      e.preventDefault();
+      undo();
+      return;
+    }
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); step(1); }
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); step(-1); }
     else if ((e.key === 'Backspace' || e.key === 'Delete') && pickedLine) {
       e.preventDefault();
+      remember();
       eraseLink(pickedLine);
       saveDraft();
       refreshFocus();
@@ -852,9 +906,9 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
   on(el, 'pointerdown', (ev) => {
     flight = null;
     const n = (ev.altKey || !editor.hidden) ? pick(ev) : null;
-    if (n && beginEdit(n, ev)) return;
+    if (n && beginEdit(n, ev)) { ev.stopPropagation(); return; }
     down = { x: ev.clientX, y: ev.clientY };
-  });
+  }, { capture: true });
   on(el, 'pointerup', (ev) => {
     if (justEdited) { down = null; return; }
     const click = down && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) < 5;
@@ -881,13 +935,19 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
   /* ---------- loop ---------- */
   const tmp = new THREE.Vector3();
   const up = new THREE.Vector3();
-  // The label's lower-left starts just off the corner.
-  function place(label, world) {
-    tmp.copy(world).project(camera);
-    if (tmp.z > 1 || tmp.z < -1) { label.style.visibility = 'hidden'; return false; }
-    label.style.visibility = '';
-    label.style.transform = `translate3d(${((tmp.x * 0.5 + 0.5) * W + 3) | 0}px, ${((-tmp.y * 0.5 + 0.5) * H - 2) | 0}px, 0) translate(0, -100%)`;
-    return true;
+  function layoutLabels() {
+    for (const n of model.nodes) {
+      const el = labelFor.get(n);
+      up.copy(n.pos);
+      up.y += n.size * 0.5 * (n.standalone ? PYR_H : 1) * n.k;
+      tmp.copy(up).project(camera);
+      if (tmp.z > 1 || tmp.z < -1) { el.style.visibility = 'hidden'; continue; }
+      const ax = (tmp.x * 0.5 + 0.5) * W;
+      const ay = (-tmp.y * 0.5 + 0.5) * H;
+      el.style.visibility = '';
+      el.style.zIndex = String(1000 - Math.round(camera.position.distanceTo(n.obj.position)));
+      el.style.transform = `translate3d(${ax | 0}px, ${ay | 0}px, 0) translate(-50%, calc(-100% - 2px))`;
+    }
   }
 
   const lastCam = new THREE.Vector3(Infinity, 0, 0);
@@ -938,12 +998,7 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     scene.updateMatrixWorld();
     if (!camera.position.equals(lastCam)) { lastCam.copy(camera.position); siblingLines().forEach(redrawLink); }
 
-    for (const n of model.nodes) {
-      const label = labelFor.get(n);
-      up.copy(n.corner).applyMatrix4(n.obj.matrixWorld);
-      if (!place(label, up)) continue;
-      label.style.zIndex = String(1000 - Math.round(camera.position.distanceTo(n.obj.position)));
-    }
+    layoutLabels();
     renderer.render(scene, camera);
   }
 
@@ -954,6 +1009,7 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
   const shot = () => ({
     pos: camera.position.toArray(),
     target: controls.target.toArray(),
+    up: camera.up.toArray(),
     nodes: Object.fromEntries(model.nodes.map((n) => [n.name, n.pos.toArray()])),
   });
   const stop = () => {
@@ -978,5 +1034,6 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     cancelAnimationFrame(raf);
     renderer.domElement.style.pointerEvents = 'none';
   };
+  stop.reset = () => deselect(true);
   return stop;
 }

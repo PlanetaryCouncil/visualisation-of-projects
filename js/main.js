@@ -61,40 +61,20 @@ export const neighbours = (model, n) => model.links
 /* ---------- mobile / fallback list ---------- */
 function renderList(model) {
   document.getElementById('list').hidden = false;
-  const nav = document.getElementById('m-nav');
   const cards = document.getElementById('m-cards');
-  for (const n of model.nodes) {
-    const a = document.createElement('a');
-    a.href = `#${n.id}`;
-    a.textContent = shortName(n.name);
-    a.dataset.id = n.id;
-    nav.append(a);
-
+  model.nodes.forEach((n, i) => {
     const card = document.createElement('article');
     card.className = 'm-card' + (n.isCore ? ' core' : '');
     card.id = n.id;
-    card.innerHTML = `<h2><i class="st-dot st-${n.status}" title=""></i><span></span></h2><p class="m-tagline"></p><a class="m-visit" target="_blank" rel="noopener">Enter ↗</a>`;
+    card.style.setProperty('--i', String(i));
+    card.innerHTML = `<h2><i class="st-dot st-${n.status}" title=""></i><span></span></h2><p class="m-tagline"></p><a class="m-visit" target="_blank" rel="noopener">enter</a>`;
     card.querySelector('h2 span').textContent = n.name;
     card.querySelector('.st-dot').title = statusLabel(n.status);
     card.querySelector('.m-tagline').textContent = n.tagline || '';
     if (n.href) card.querySelector('.m-visit').href = n.href;
     else card.querySelector('.m-visit').remove();
     cards.append(card);
-  }
-  const chips = new Map([...nav.children].map((a) => [a.dataset.id, a]));
-  let current = null;
-  const io = new IntersectionObserver((entries) => {
-    for (const e of entries) {
-      if (!e.isIntersecting) continue;
-      const chip = chips.get(e.target.id);
-      if (chip === current) continue;
-      current?.classList.remove('on');
-      chip.classList.add('on');
-      current = chip;
-      nav.scrollTo({ left: chip.offsetLeft - 16, behavior: 'smooth' });
-    }
-  }, { rootMargin: '-45% 0px -50% 0px' });
-  cards.querySelectorAll('.m-card').forEach((c) => io.observe(c));
+  });
 }
 
 const MODES = ['work', 'wow', 'list'];
@@ -107,10 +87,25 @@ function modeHref(view) {
 
 function markMode(mode) {
   for (const a of document.querySelectorAll('[data-mode]')) {
-    a.href = modeHref(a.dataset.mode);
+    if (a.tagName === 'A') a.href = modeHref(a.dataset.mode);
     if (a.dataset.mode === mode) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
+  const sw = document.getElementById('mode-switch');
+  if (sw) sw.setAttribute('aria-checked', mode === 'wow' ? 'true' : 'false');
+  const word = document.getElementById('mode-word');
+  if (word) word.textContent = mode === 'wow' ? 'WOW' : 'BORING';
+  document.body.classList.remove('mode-work', 'mode-wow', 'mode-list');
+  document.body.classList.add(`mode-${mode}`);
+  if (mode !== 'work') document.querySelector('.here-slot')?.classList.remove('open');
+}
+
+function toggleKeys() {
+  const keys = document.getElementById('keys');
+  const btn = document.getElementById('btn-keys');
+  if (!keys) return;
+  keys.hidden = !keys.hidden;
+  btn?.setAttribute('aria-expanded', keys.hidden ? 'false' : 'true');
 }
 
 function writeUrl(mode, push) {
@@ -199,8 +194,8 @@ function showList(model) {
 }
 
 async function boot() {
-  const wowReady = import('./wow.js?v=18');
-  const sceneReady = import('./scene.js?v=18');
+  const wowReady = import('./wow.js?v=45');
+  const sceneReady = import('./scene.js?v=45');
   const res = await fetch(SOURCE, { cache: 'no-cache' });
   if (!res.ok) throw new Error(`${SOURCE}: ${res.status}`);
   const model = buildModel(await res.json());
@@ -217,10 +212,30 @@ async function boot() {
   addEventListener('keydown', (e) => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.target.closest?.('textarea, input')) return;
+    if (e.key === 'Escape') {
+      const keys = document.getElementById('keys');
+      if (keys && !keys.hidden) {
+        keys.hidden = true;
+        document.getElementById('btn-keys')?.setAttribute('aria-expanded', 'false');
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+      return;
+    }
     const key = e.key.toLowerCase();
     if (key === 'b') {
       e.preventDefault();
       toggleBottom();
+      return;
+    }
+    if (key === 'r') {
+      e.preventDefault();
+      stopView.reset?.();
+      return;
+    }
+    if (e.key === '?') {
+      e.preventDefault();
+      toggleKeys();
       return;
     }
     if (key !== 'w') return;
@@ -252,11 +267,7 @@ async function boot() {
       document.getElementById('labels').replaceChildren();
       document.getElementById('gl').replaceChildren();
     }
-    const sub = document.querySelector('#stage .brand-sub');
-    if (mode !== 'wow') {
-      document.body.classList.remove('wow-on');
-      if (sub) sub.textContent = 'projects multiverse';
-    }
+    if (mode !== 'wow') document.body.classList.remove('wow-on');
     try {
       if (mode === 'list' || !hasWebGL()) {
         showList(model);
@@ -295,9 +306,37 @@ async function boot() {
     }
   }
 
+  const hereSlot = document.querySelector('.here-slot');
+  const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
+  const releaseArm = () => {
+    if (!hereSlot?.classList.contains('arming')) return;
+    setTimeout(() => hereSlot.classList.remove('arming'), 0);
+  };
+  hereSlot?.addEventListener('pointerdown', (e) => {
+    if (!document.body.classList.contains('mode-work') || finePointer.matches) return;
+    if (hereSlot.classList.contains('open')) return;
+    hereSlot.classList.add('open', 'arming');
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  hereSlot?.addEventListener('pointerup', releaseArm, true);
+  hereSlot?.addEventListener('pointercancel', releaseArm, true);
+  hereSlot?.addEventListener('click', (e) => {
+    if (!hereSlot.classList.contains('arming')) return;
+    hereSlot.classList.remove('arming');
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
   document.addEventListener('click', (e) => {
-    const a = e.target.closest('a[data-mode]');
-    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (e.target.closest('#mode-switch')) {
+      e.preventDefault();
+      enter(current === 'wow' ? 'work' : 'wow', { push: true });
+      return;
+    }
+    const a = e.target.closest('[data-mode]');
+    if (!a) return;
     e.preventDefault();
     enter(a.dataset.mode, { push: true });
   });

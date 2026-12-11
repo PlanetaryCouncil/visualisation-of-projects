@@ -78,35 +78,26 @@ function clustersOf(model) {
 }
 
 function layOut(model, clusters) {
+  const core = model.nodes.find((n) => n.isCore) || model.nodes[0];
+  const rest = model.nodes.filter((n) => n !== core);
+  const radius = 36;
+  if (core) core.pos = new THREE.Vector3(0, 0, 0);
+  rest.forEach((n, i) => {
+    const a = -Math.PI / 2 + (i / Math.max(rest.length, 1)) * Math.PI * 2;
+    n.pos = new THREE.Vector3(Math.cos(a) * radius, Math.sin(a) * radius, 0);
+  });
   for (const c of clusters) {
-    const members = model.nodes
-      .filter((n) => (n.cluster || 'rooms') === c.id)
-      .sort((a, b) => a.rank - b.rank);
-    const core = members.find((n) => n.isCore);
-    const nucleus = core || members[0];
-    const ring = members.filter((n) => n !== nucleus);
-    const center = new THREE.Vector3(...c.center);
-    const tilt = new THREE.Euler(...c.tilt);
-    if (nucleus) nucleus.pos = center.clone();
-    ring.forEach((n, i) => {
-      const a = Math.PI / 2 + (i / ring.length) * Math.PI * 2;
-      const v = new THREE.Vector3(
-        Math.cos(a) * c.radius,
-        Math.sin(a * 2) * c.radius * 0.16,
-        Math.sin(a) * c.radius,
-      );
-      v.applyEuler(tilt);
-      n.pos = center.clone().add(v);
-    });
-    c.vCenter = center;
+    const members = model.nodes.filter((n) => (n.cluster || 'rooms') === c.id && n.pos);
+    const acc = new THREE.Vector3();
+    if (!members.length) { c.vCenter = new THREE.Vector3(); continue; }
+    for (const n of members) acc.add(n.pos);
+    c.vCenter = acc.multiplyScalar(1 / members.length);
   }
 }
 
 export async function startWow(model, { neighbours, shortName, statusLabel, view, bottomOn }) {
   document.getElementById('stage').hidden = false;
   document.body.classList.add('wow-on');
-  const sub = document.querySelector('#stage .brand-sub');
-  if (sub) sub.textContent = 'holonic map of projects';
   const hereEl = document.getElementById('here');
   if (hereEl) hereEl.textContent = 'THE MULTIVERSE';
 
@@ -133,6 +124,8 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.06;
+  controls.enablePan = true;
+  controls.screenSpacePanning = true;
   controls.minDistance = 8;
   controls.maxDistance = 240;
   controls.maxPolarAngle = Math.PI * 0.86;
@@ -144,8 +137,8 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     const handed = camera.position.distanceTo(controls.target);
     controls.minDistance = Math.min(controls.minDistance, handed);
     controls.maxDistance = Math.max(controls.maxDistance, handed);
-    controls.update();
   }
+  controls.update();
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
@@ -162,13 +155,25 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
       const p = view.nodes[n.name];
       if (Array.isArray(p) && p.length === 3) n.pos = new THREE.Vector3(p[0], p[1], p[2]);
     }
-    for (const c of clusters) {
-      const members = model.nodes.filter((n) => (n.cluster || 'rooms') === c.id && n.pos);
-      if (!members.length) continue;
-      const acc = new THREE.Vector3();
-      for (const n of members) acc.add(n.pos);
-      c.vCenter = acc.multiplyScalar(1 / members.length);
-    }
+  } else {
+    try {
+      const draft = JSON.parse(localStorage.getItem('projects-multiverse:draft-v3') || 'null');
+      const layout = draft?.layout;
+      if (layout) {
+        for (const n of model.nodes) {
+          const p = layout[n.name]?.pos;
+          if (Array.isArray(p) && p.length === 3) n.pos = new THREE.Vector3(p[0], p[1], p[2]);
+        }
+      }
+    } catch { /* private mode */ }
+  }
+  model.links = [];
+  for (const c of clusters) {
+    const members = model.nodes.filter((n) => (n.cluster || 'rooms') === c.id && n.pos);
+    const acc = new THREE.Vector3();
+    if (!members.length) { c.vCenter = new THREE.Vector3(); continue; }
+    for (const n of members) acc.add(n.pos);
+    c.vCenter = acc.multiplyScalar(1 / members.length);
   }
 
   {
@@ -195,11 +200,11 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
   bottom.visible = !!bottomOn;
   scene.add(bottom);
   const floor = new THREE.PolarGridHelper(70, 24, 10, 80, 0x1a6b3d, 0x0f3d24);
-  floor.position.y = FLOOR_Y;
+  floor.position.set(core.pos.x, FLOOR_Y, core.pos.z);
   floor.material.transparent = true;
   floor.material.opacity = 0.34;
   const grid = new THREE.GridHelper(460, 80, 0x0b2a18, 0x0b2a18);
-  grid.position.y = FLOOR_Y - 0.05;
+  grid.position.set(core.pos.x, FLOOR_Y - 0.05, core.pos.z);
   grid.material.transparent = true;
   grid.material.opacity = 0.4;
   bottom.add(floor, grid);
@@ -220,8 +225,9 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     ripples.push(m);
   }
   {
+    const reach = Math.max(1, core.pos.y - FLOOR_Y);
     const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.08, 0.7, Math.abs(FLOOR_Y) + core.pos.y - 2, 12, 1, true),
+      new THREE.CylinderGeometry(0.08, 0.7, reach, 12, 1, true),
       new THREE.MeshBasicMaterial({
         color: NEON, transparent: true, opacity: 0.12,
         blending: THREE.AdditiveBlending, depthWrite: false,
@@ -234,13 +240,14 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
   const pickables = [];
   for (const n of model.nodes) {
     const color = new THREE.Color(n.isCore ? NEON : STATUS_COLOR[n.status] || NEON);
-    const size = n.isCore ? 4.8 : Math.max(1.7, 2.8 - n.rank * 0.04);
+    const size = 2.6;
     n.size = size;
     const g = new THREE.Group();
     g.position.copy(n.pos);
+    n.pos = g.position;
     const box = new THREE.BoxGeometry(size, size, size);
     const face = new THREE.Mesh(box, new THREE.MeshBasicMaterial({
-      color, transparent: true, opacity: n.isCore ? 0.03 : 0.07,
+      color, transparent: true, opacity: 0.07,
       blending: THREE.AdditiveBlending, depthWrite: false,
     }));
     face.userData.node = n;
@@ -258,10 +265,10 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
       map: glow, color, transparent: true, opacity: 0.28,
       blending: THREE.AdditiveBlending, depthWrite: false,
     }));
-    halo.scale.setScalar(size * (n.isCore ? 1.6 : 2.2));
+    halo.scale.setScalar(size * 2.2);
     g.add(face, edges, inner, halo);
     const mats = [
-      { m: face.material, base: n.isCore ? 0.03 : 0.07 },
+      { m: face.material, base: 0.07 },
       { m: edges.material, base: 0.95 },
       { m: inner.material, base: 0.55 },
       { m: halo.material, base: 0.28 },
@@ -294,60 +301,37 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
   }
 
   const edges = [];
-  const makeEdge = (a, b, kind) => {
-    const d = a.pos.distanceTo(b.pos);
-    const ctrl = kind === 'branch'
-      ? new THREE.Vector3(b.pos.x * 0.2, Math.max(a.pos.y, b.pos.y) + d * 0.15, b.pos.z * 0.2)
-      : a.pos.clone().lerp(b.pos, 0.5).add(new THREE.Vector3(0, d * 0.22, 0));
-    const curve = new THREE.QuadraticBezierCurve3(a.pos.clone(), ctrl, b.pos.clone());
-    const base = kind === 'parent' ? 0.72 : kind === 'sibling' ? 0.4 : 0.1;
-    const mat = kind === 'sibling'
-      ? new THREE.LineDashedMaterial({ color: NEON, dashSize: 0.65, gapSize: 0.45, transparent: true, opacity: base })
-      : new THREE.LineBasicMaterial({ color: kind === 'branch' ? 0x1f8f4d : NEON, transparent: true, opacity: base });
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(48)), mat);
-    if (kind === 'sibling') line.computeLineDistances();
-    scene.add(line);
-    const e = { a, b, kind, curve, line, base };
-    edges.push(e);
-    return e;
-  };
-  const tied = new Set();
-  for (const l of model.links) {
-    if (l.a === core || l.b === core) { tied.add(l.a); tied.add(l.b); }
-    makeEdge(l.a, l.b, l.kind === 'parent' ? 'parent' : 'sibling');
-  }
-  for (const n of model.nodes) if (n !== core && !tied.has(n)) makeEdge(core, n, 'branch');
-
   const agents = [];
-  const agentMat = new THREE.SpriteMaterial({
-    map: glow, color: 0xeafff2, transparent: true,
-    blending: THREE.AdditiveBlending, depthWrite: false,
-  });
-  const spawn = (edge) => {
-    const s = new THREE.Sprite(agentMat);
-    s.scale.setScalar(0.85);
-    scene.add(s);
-    agents.push({
-      s, edge, dir: Math.random() < 0.5 ? 1 : -1, t: Math.random(),
-      speed: 0.07 + Math.random() * 0.08,
-    });
-  };
-  for (const e of edges) {
-    if (e.kind === 'branch') continue;
-    spawn(e);
-    if (e.kind === 'parent') spawn(e);
-  }
 
   const labelFor = new Map();
   for (const n of model.nodes) {
     const el = document.createElement('div');
     el.className = 'label show' + (n.isCore ? ' core' : '');
     el.textContent = shortName(n.name);
+    on(el, 'pointerenter', () => {
+      if (hovered === n) return;
+      hovered = n;
+      host.classList.toggle('pointing', true);
+      lastInteraction = performance.now();
+      paint();
+    });
+    on(el, 'pointerleave', () => {
+      if (hovered !== n) return;
+      hovered = null;
+      host.classList.toggle('pointing', false);
+      paint();
+    });
+    on(el, 'click', (ev) => {
+      ev.stopPropagation();
+      select(n);
+    });
     labelsEl.append(el);
     trash.push(el);
     labelFor.set(n, el);
   }
+  const quiet = new Set(['governance', 'mars', 'rooms', 'art']);
   for (const c of clusters) {
+    if (quiet.has(c.id)) { c.labelEl = null; continue; }
     const el = document.createElement('div');
     el.className = 'label cluster show';
     el.textContent = c.label;
@@ -377,10 +361,12 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
   let num = 1;
   for (const gr of groups) {
     if (!gr.nodes.length) continue;
-    const h = document.createElement('h3');
-    h.textContent = gr.label;
-    indexEl.append(h);
-    trash.push(h);
+    if (!['Governance', 'Mars', 'Art', 'Rooms', 'HQ'].includes(gr.label)) {
+      const h = document.createElement('h3');
+      h.textContent = gr.label;
+      indexEl.append(h);
+      trash.push(h);
+    }
     for (const n of gr.nodes) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -403,19 +389,22 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     b.textContent = t ? `#${t}` : 'all';
     b.setAttribute('aria-pressed', String(t === null));
     on(b, 'click', () => {
-      activeTag = t;
-      for (const x of filtersEl.children) x.setAttribute('aria-pressed', String(x === b));
+      const turnOff = t != null && b.getAttribute('aria-pressed') === 'true';
+      activeTag = turnOff ? null : t;
+      for (const x of filtersEl.children) {
+        const pressed = activeTag == null ? x.textContent === 'all' : x === b;
+        x.setAttribute('aria-pressed', String(pressed));
+      }
       paint();
     });
     filtersEl.append(b);
     trash.push(b);
   }
 
-  const live = model.nodes.filter((n) => n.status === 'active').length;
   const statusText = document.getElementById('status-text');
   const statusBar = document.getElementById('status-bar');
-  if (statusText) statusText.textContent = `${live}/${model.nodes.length} ROOMS LIVE · ${agents.length} AGENTS`;
-  if (statusBar) requestAnimationFrame(() => { statusBar.style.width = `${Math.round((live / model.nodes.length) * 100)}%`; });
+  if (statusText) statusText.textContent = `${model.nodes.length} PROJECTS`;
+  if (statusBar) requestAnimationFrame(() => { statusBar.style.width = '100%'; });
 
   const matches = (n) => !activeTag || (n.tags || []).includes(activeTag);
   function paint() {
@@ -438,7 +427,8 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
   function flyTo(pos, target, dur) {
     flight = {
       p0: camera.position.clone(), t0: controls.target.clone(),
-      p1: pos.clone(), t1: target.clone(), start: performance.now(), dur,
+      p1: pos.clone(), t1: target.clone(),
+      start: performance.now(), dur,
     };
   }
   function flyHome(dur) {
@@ -484,7 +474,6 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
   }
 
   on(panel.querySelector('.panel-close'), 'click', () => { deselect(); flyHome(0.6); });
-  on(document.getElementById('btn-reset'), 'click', () => { deselect(); flyHome(0.8); });
 
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
@@ -499,8 +488,10 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
   on(renderer.domElement, 'pointerdown', (ev) => {
     flight = null;
     lastInteraction = performance.now();
+    const n = (!editor.hidden || ev.altKey) ? pick(ev) : null;
+    if (n && beginEdit(n, ev)) { ev.stopPropagation(); down = null; return; }
     down = { x: ev.clientX, y: ev.clientY };
-  });
+  }, { capture: true });
   on(renderer.domElement, 'pointerup', (ev) => {
     const click = down && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) < 5;
     down = null;
@@ -517,20 +508,122 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     host.classList.toggle('pointing', !!n);
     paint();
   });
+  const editor = document.getElementById('editor');
+  const editorText = editor.querySelector('.ed-json');
+  const DRAFT_KEY = 'projects-multiverse:draft-v3';
+  let drag = null;
+  const plane = new THREE.Plane();
+  const hitPoint = new THREE.Vector3();
+  const round = (v) => Math.round(v * 1000) / 1000;
+  const snapshot = () => ({
+    layout: Object.fromEntries(model.nodes.map((n) => [n.name, { pos: n.pos.toArray().map(round), size: 1 }])),
+    lines: [],
+    standalone: [],
+  });
+  const exportText = () => {
+    const rows = Object.entries(snapshot().layout).map(([k, v]) => `    ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n');
+    return `{\n  "layout": {\n${rows}\n  },\n  "part_of": {},\n  "connects_to": {},\n  "standalone": []\n}`;
+  };
+  const showEditor = () => { editor.hidden = false; editorText.value = exportText(); };
+  const saveDraft = () => {
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify(snapshot())); } catch { /* private mode */ }
+    if (!editor.hidden) editorText.value = exportText();
+  };
+  const history = [];
+  const remember = () => {
+    history.push(JSON.stringify(snapshot()));
+    if (history.length > 80) history.shift();
+  };
+  function undo() {
+    const raw = history.pop();
+    if (!raw) return;
+    drag = null;
+    controls.enabled = true;
+    const snap = JSON.parse(raw);
+    for (const n of model.nodes) {
+      const row = snap.layout?.[n.name];
+      if (!row || !Array.isArray(row.pos)) continue;
+      n.pos.set(row.pos[0], row.pos[1], row.pos[2]);
+    }
+    saveDraft();
+  };
+  const aim = (ev) => {
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+  };
+  function beginEdit(n, ev) {
+    if (ev.shiftKey || (editor.hidden && !ev.altKey) || ev.button !== 0) return false;
+    ev.preventDefault();
+    remember();
+    controls.enabled = false;
+    plane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), n.pos);
+    aim(ev);
+    const hit = ray.ray.intersectPlane(plane, hitPoint);
+    drag = { n, offset: hit ? n.pos.clone().sub(hit) : new THREE.Vector3() };
+    return true;
+  }
+  on(window, 'pointermove', (ev) => {
+    if (!drag) return;
+    aim(ev);
+    if (!ray.ray.intersectPlane(plane, hitPoint)) return;
+    drag.n.pos.copy(hitPoint).add(drag.offset);
+  });
+  on(window, 'pointerup', () => {
+    if (!drag) return;
+    drag = null;
+    controls.enabled = true;
+    saveDraft();
+  });
+  on(editor.querySelector('.ed-copy'), 'click', async () => {
+    editorText.select();
+    try { await navigator.clipboard.writeText(editorText.value); } catch { document.execCommand('copy'); }
+  });
+  on(editor.querySelector('.ed-discard'), 'click', () => {
+    if (!confirm('Throw away your unsaved arrangement?')) return;
+    try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
+    location.reload();
+  });
+  on(editor.querySelector('.ed-close'), 'click', () => { editor.hidden = true; });
   on(window, 'keydown', (e) => {
     if (e.target.closest?.('textarea, input')) return;
-    if (e.key === 'Escape') { deselect(); flyHome(0.7); }
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
+      e.preventDefault();
+      undo();
+      return;
+    }
+    if (e.key === 'e' || e.key === 'E') {
+      if (editor.hidden) showEditor(); else editor.hidden = true;
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (!editor.hidden) { editor.hidden = true; return; }
+      deselect();
+      flyHome(0.7);
+    }
   });
 
   const tmp = new THREE.Vector3();
-  const place = (el, world, lift) => {
-    tmp.copy(world).project(camera);
-    if (tmp.z > 1 || tmp.z < -1) { el.style.visibility = 'hidden'; return; }
-    el.style.visibility = '';
-    const x = (tmp.x * 0.5 + 0.5) * innerWidth;
-    const y = (-tmp.y * 0.5 + 0.5) * innerHeight;
-    el.style.transform = `translate3d(${x | 0}px, ${y | 0}px, 0) translate(-50%, ${lift}px)`;
+  const above = new THREE.Vector3();
+  const toScreen = (v) => {
+    tmp.copy(v).project(camera);
+    return {
+      x: (tmp.x * 0.5 + 0.5) * innerWidth,
+      y: (-tmp.y * 0.5 + 0.5) * innerHeight,
+      ok: tmp.z > -1 && tmp.z < 1,
+    };
   };
+  function layoutLabels() {
+    for (const n of model.nodes) {
+      const el = labelFor.get(n);
+      above.copy(n.pos);
+      above.y += n.size * 0.5;
+      const tip = toScreen(above);
+      if (!tip.ok) { el.style.visibility = 'hidden'; continue; }
+      el.style.visibility = '';
+      el.style.transform = `translate3d(${tip.x | 0}px, ${tip.y | 0}px, 0) translate(-50%, calc(-100% - 2px))`;
+    }
+  }
 
   let last = performance.now();
   const at = new THREE.Vector3();
@@ -562,11 +655,8 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
         n.heartGlow.scale.setScalar(7 * beat);
         n.twin.rotation.x += dt * 0.15 * motion;
       }
-      place(labelFor.get(n), n.pos.clone().add(new THREE.Vector3(0, n.size * 0.72, 0)), -18);
     }
-    for (const c of clusters) {
-      place(c.labelEl, c.vCenter.clone().add(new THREE.Vector3(0, c.radius * 0.72, 0)), -10);
-    }
+    layoutLabels();
     if (bottom.visible) {
       for (const r of ripples) {
         const p = (t * 0.08 * motion + r.userData.phase) % 1;
@@ -595,6 +685,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
   const shot = () => ({
     pos: camera.position.toArray(),
     target: controls.target.toArray(),
+    up: camera.up.toArray(),
     nodes: Object.fromEntries(model.nodes.map((n) => [n.name, n.pos.toArray()])),
   });
   const stop = () => {
@@ -610,8 +701,6 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     renderer.dispose();
     renderer.domElement.remove();
     document.body.classList.remove('wow-on');
-    const brand = document.querySelector('#stage .brand-sub');
-    if (brand) brand.textContent = 'projects multiverse';
     for (const el of trash) el.remove();
   };
   stop.shot = shot;
@@ -621,5 +710,6 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     renderer.domElement.style.pointerEvents = 'none';
   };
   stop.setBottom = (on) => { bottom.visible = !!on; };
+  stop.reset = () => { deselect(); flyHome(0.8); };
   return stop;
 }

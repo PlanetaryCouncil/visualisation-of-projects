@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=18">
+  <link rel="stylesheet" href="css/style.css?v=45">
   <script type="importmap">
   {
     "imports": {
@@ -20,49 +20,50 @@
   </script>
 </head>
 <body>
+  <p class="welcome">
+    <span class="welcome-full">WELCOME TO THE MULTIVERSE</span>
+    <span class="welcome-short">MULTIVERSE</span>
+    <a class="welcome-wow" href="?view=wow" data-mode="wow" aria-label="WOW">🌐</a>
+  </p>
+  <div class="here-slot">
+    <aside class="here-box">
+      <aside id="keys" class="keys" hidden>
+        <p><kbd>b</kbd> ray of light</p>
+        <p><kbd>e</kbd> edit mode</p>
+        <p><kbd>r</kbd> reset view</p>
+        <p><kbd>w</kbd> BORING / WOW</p>
+        <p><kbd>?</kbd> shortcuts</p>
+      </aside>
+      <div class="here-title">YOU ARE HERE</div>
+      <div id="here">THE MULTIVERSE</div>
+      <nav class="dock" aria-label="Mode">
+        <div class="mode-toggle">
+          <span id="mode-word">BORING</span>
+          <button type="button" id="mode-switch" class="ios" role="switch" aria-checked="false" aria-label="WOW or BORING"></button>
+        </div>
+        <a href="?view=list" data-mode="list">LIST</a>
+      </nav>
+    </aside>
+  </div>
+
   <!-- Desktop: 3D -->
   <div id="stage" hidden>
     <div id="gl"></div>
     <div id="labels" aria-hidden="true"></div>
 
-    <header class="brand">
-      <div class="brand-name">MARS ROBERTSON</div>
-      <div class="brand-sub">projects multiverse</div>
-    </header>
-    <nav class="corner modes" aria-label="Mode">
-      <button id="btn-reset" type="button" title="Reset view (Esc)">reset</button>
-      <a href="?view=work" data-mode="work" title="Workable map. Press W to flip with wow.">multiverse</a>
-      <a href="?view=wow" data-mode="wow" title="The showy one. Press W to flip with the workable map.">wow</a>
-      <a href="?view=list" data-mode="list" title="The list. This is what a phone opens.">list</a>
-    </nav>
-
     <canvas id="rain" aria-hidden="true" hidden></canvas>
     <div class="wow-chrome" hidden>
-      <div class="wow-title">ENTER THE MULTIVERSE</div>
+      <p class="manifesto manifesto-left">ART · AI · MAGIC</p>
+      <p class="manifesto manifesto-right">MEMES · IDEAS · IMPACT</p>
+      <div id="wow-filters" class="filters"></div>
       <aside class="side-left">
-        <p class="manifesto">ART · IDEAS · AI<br>MEMES · MAGIC · IMPACT</p>
-        <div id="wow-filters" class="filters"></div>
         <nav id="wow-index" class="index" aria-label="Projects"></nav>
       </aside>
-      <div class="legend">
-        <div><i class="sw sw-active"></i>active</div>
-        <div><i class="sw sw-awaiting"></i>awaiting deployment</div>
-        <div><i class="sw sw-done"></i>done</div>
-        <div><i class="sw sw-sale"></i>for sale</div>
-        <div class="legend-sep"></div>
-        <div><i class="ln"></i>parent</div>
-        <div><i class="ln ln-dash"></i>sibling</div>
-        <div><i class="dot"></i>agent in transit</div>
-      </div>
       <div class="status-box">
         <div class="status-title">SYSTEM STATUS</div>
         <div>HUMANITY 2.0</div>
         <div class="status-line"><span id="status-text">LOADING…</span></div>
         <div class="bar"><span id="status-bar"></span></div>
-      </div>
-      <div class="here-box">
-        <div class="here-title">YOU ARE HERE</div>
-        <div id="here">THE MULTIVERSE</div>
       </div>
     </div>
 
@@ -98,20 +99,10 @@
 
   <!-- Mobile: list -->
   <div id="list" hidden>
-    <header class="m-head">
-      <div class="brand-name">MARS ROBERTSON</div>
-      <div class="brand-sub">projects multiverse</div>
-      <nav class="corner modes" aria-label="Mode">
-        <a href="?view=work" data-mode="work" title="Workable map. Draws a frame only when something changes.">multiverse</a>
-        <a href="?view=wow" data-mode="wow" title="The showy one. Bloom, a heart, cubes that keep turning.">wow</a>
-        <a href="?view=list" data-mode="list" title="The list. This is what a phone opens.">list</a>
-      </nav>
-    </header>
-    <nav id="m-nav" class="m-nav" aria-label="Jump to project"></nav>
     <main id="m-cards" class="m-cards"></main>
   </div>
 
   <noscript><p style="color:#7f7;padding:2rem;font-family:monospace">This map needs JavaScript.</p></noscript>
-  <script type="module" src="js/main.js?v=18"></script>
+  <script type="module" src="js/main.js?v=45"></script>
 </body>
 </html>
