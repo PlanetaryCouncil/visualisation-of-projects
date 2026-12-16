@@ -95,7 +95,8 @@ function layOut(model, clusters) {
   }
 }
 
-export async function startWow(model, { neighbours, shortName, statusLabel, view, bottomOn }) {
+export async function startWow(model, { neighbours, shortName, statusLabel, view, bottomOn, rotateOn }) {
+  let spinOn = !!rotateOn;
   document.getElementById('stage').hidden = false;
   document.body.classList.add('wow-on');
   const hereEl = document.getElementById('here');
@@ -256,21 +257,15 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
       new THREE.EdgesGeometry(box),
       new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.95 }),
     );
-    const inner = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(size * 0.38, size * 0.38, size * 0.38)),
-      new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 }),
-    );
-    inner.rotation.set(0.6, 0.8, 0);
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({
       map: glow, color, transparent: true, opacity: 0.28,
       blending: THREE.AdditiveBlending, depthWrite: false,
     }));
     halo.scale.setScalar(size * 2.2);
-    g.add(face, edges, inner, halo);
+    g.add(face, edges, halo);
     const mats = [
       { m: face.material, base: 0.07 },
       { m: edges.material, base: 0.95 },
-      { m: inner.material, base: 0.55 },
       { m: halo.material, base: 0.28 },
     ];
     if (n.isCore) {
@@ -280,20 +275,11 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
         blending: THREE.AdditiveBlending, depthWrite: false,
       }));
       heartGlow.scale.setScalar(7);
-      const twin = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(size, size, size)),
-        new THREE.LineBasicMaterial({ color: NEON, transparent: true, opacity: 0.4 }),
-      );
-      twin.rotation.set(Math.PI / 4, Math.PI / 4, 0);
-      g.add(heart, heartGlow, twin);
-      inner.visible = false;
+      g.add(heart, heartGlow);
       n.heart = heart;
       n.heartGlow = heartGlow;
-      n.twin = twin;
-      mats.push({ m: twin.material, base: 0.4 });
     }
     n.obj = g;
-    n.inner = inner;
     n.mats = mats;
     n.spin = (Math.random() - 0.5) * 0.22;
     g.rotation.y = Math.random() * Math.PI;
@@ -308,19 +294,8 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     const el = document.createElement('div');
     el.className = 'label show' + (n.isCore ? ' core' : '');
     el.textContent = shortName(n.name);
-    on(el, 'pointerenter', () => {
-      if (hovered === n) return;
-      hovered = n;
-      host.classList.toggle('pointing', true);
-      lastInteraction = performance.now();
-      paint();
-    });
-    on(el, 'pointerleave', () => {
-      if (hovered !== n) return;
-      hovered = null;
-      host.classList.toggle('pointing', false);
-      paint();
-    });
+    on(el, 'pointerenter', () => noteHover(n));
+    on(el, 'pointerleave', () => { if (hovered === n) noteHover(null); });
     on(el, 'click', (ev) => {
       ev.stopPropagation();
       select(n);
@@ -350,6 +325,43 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
   let selected = null;
   let flight = null;
   let lastInteraction = performance.now();
+
+  // A flick used to dump the whole distance in one go, so the view sat at the
+  // near stop or the far stop. Drain the scroll a little each frame instead.
+  const zoomOff = new THREE.Vector3();
+  let wantDist = camera.position.distanceTo(controls.target);
+  let pendingZoom = 0;
+  function queueZoom(ev) {
+    if (pendingZoom === 0) wantDist = camera.position.distanceTo(controls.target);
+    let dy = ev.deltaY;
+    if (ev.deltaMode === 1) dy *= 16;
+    else if (ev.deltaMode === 2) dy *= innerHeight;
+    pendingZoom = THREE.MathUtils.clamp(pendingZoom + dy * 0.0011, -1.1, 1.1);
+  }
+  function easeZoom() {
+    if (pendingZoom !== 0) {
+      const step = THREE.MathUtils.clamp(pendingZoom, -0.075, 0.075);
+      pendingZoom -= step;
+      if (Math.abs(pendingZoom) < 1e-4) pendingZoom = 0;
+      wantDist = THREE.MathUtils.clamp(wantDist * Math.exp(step), controls.minDistance, controls.maxDistance);
+    }
+    const dist = camera.position.distanceTo(controls.target);
+    if (Math.abs(wantDist - dist) < 0.04 && pendingZoom === 0) { wantDist = dist; return false; }
+    const k = reduced ? 1 : 0.35;
+    let next = dist + (wantDist - dist) * k;
+    if (Math.abs(wantDist - next) < 0.04) next = wantDist;
+    zoomOff.copy(camera.position).sub(controls.target);
+    const len = zoomOff.length();
+    if (len < 1e-4) return false;
+    camera.position.copy(controls.target).addScaledVector(zoomOff, next / len);
+    return true;
+  }
+  on(document.getElementById('stage'), 'wheel', (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    queueZoom(ev);
+    lastInteraction = performance.now();
+  }, { passive: false, capture: true });
 
   const groups = [
     { label: 'HQ', nodes: [core] },
@@ -444,10 +456,17 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     const target = n.pos.clone();
     flyTo(target.clone().add(dir.multiplyScalar(dist)), target, reduced ? 0.01 : 0.7);
   }
-  function select(n) {
-    selected = n;
-    hovered = null;
-    panel.hidden = false;
+  // The box fades in on a cube. After the pointer leaves the cube it stays
+  // for 10s, long enough to reach it. On the box it holds. Leaving the box
+  // fades it. Coming back during the fade returns it to full.
+  const HOLD_MS = 10000;
+  const FADE_MS = 1100;
+  let overPanel = false;
+  let shown = null;
+  let holdTimer = 0;
+  let hideTimer = 0;
+  function fillPanel(n) {
+    shown = n;
     panel.querySelector('.panel-status').textContent = n.isCore ? 'global governance' : statusLabel(n.status);
     panel.querySelector('.panel-name').textContent = n.name;
     panel.querySelector('.panel-tagline').textContent = n.tagline || '';
@@ -458,20 +477,103 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = shortName(o.name);
-      b.addEventListener('click', () => select(o));
+      on(b, 'click', () => select(o));
       return b;
     }));
+  }
+  function reveal(n) {
+    const live = shown === n && !panel.hidden && panel.classList.contains('is-on');
+    fillPanel(n);
+    clearTimeout(hideTimer);
+    hideTimer = 0;
+    if (live) return;
+    const restart = panel.hidden || !panel.classList.contains('is-on');
+    panel.hidden = false;
+    panel.classList.remove('is-fading');
+    if (restart) {
+      panel.classList.remove('is-on');
+      if (!reduced) void panel.offsetWidth;
+    }
+    panel.classList.add('is-on');
+  }
+  function brighten() {
+    if (panel.hidden) return;
+    clearTimeout(holdTimer);
+    holdTimer = 0;
+    clearTimeout(hideTimer);
+    hideTimer = 0;
+    panel.classList.remove('is-fading');
+    panel.classList.add('is-on');
+  }
+  function finishFade() {
+    hideTimer = 0;
+    if (overPanel || hovered || panel.classList.contains('is-on')) return;
+    panel.hidden = true;
+    panel.classList.remove('is-fading', 'is-on');
+  }
+  function beginFade() {
+    if (overPanel || hovered || panel.hidden) return;
+    clearTimeout(holdTimer);
+    holdTimer = 0;
+    panel.classList.remove('is-on');
+    panel.classList.add('is-fading');
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(finishFade, reduced ? 0 : FADE_MS + 80);
+  }
+  function armHold() {
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => {
+      holdTimer = 0;
+      if (!overPanel && !hovered) beginFade();
+    }, HOLD_MS);
+  }
+  function noteHover(n) {
+    if (hovered === n) return;
+    hovered = n;
+    host.classList.toggle('pointing', !!n);
+    lastInteraction = performance.now();
+    paint();
+    if (n) {
+      clearTimeout(holdTimer);
+      holdTimer = 0;
+      reveal(n);
+      return;
+    }
+    if (!overPanel && !panel.hidden) armHold();
+  }
+  function select(n) {
+    selected = n;
+    reveal(n);
     if (here) here.textContent = shortName(n.name);
     paint();
     flyToNode(n);
     lastInteraction = performance.now();
+    if (!overPanel && !hovered) armHold();
   }
   function deselect() {
     selected = null;
+    shown = null;
+    overPanel = false;
+    clearTimeout(holdTimer);
+    holdTimer = 0;
+    clearTimeout(hideTimer);
+    hideTimer = 0;
+    panel.classList.remove('is-on', 'is-fading');
     panel.hidden = true;
     if (here) here.textContent = 'THE MULTIVERSE';
     paint();
   }
+  on(panel, 'pointerenter', () => {
+    overPanel = true;
+    brighten();
+  });
+  on(panel, 'pointerleave', () => {
+    overPanel = false;
+    requestAnimationFrame(() => {
+      if (overPanel || hovered) return;
+      beginFade();
+    });
+  });
 
   on(panel.querySelector('.panel-close'), 'click', () => { deselect(); flyHome(0.6); });
 
@@ -488,7 +590,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
   on(renderer.domElement, 'pointerdown', (ev) => {
     flight = null;
     lastInteraction = performance.now();
-    const n = (!editor.hidden || ev.altKey) ? pick(ev) : null;
+    const n = editor.hidden ? null : pick(ev);
     if (n && beginEdit(n, ev)) { ev.stopPropagation(); down = null; return; }
     down = { x: ev.clientX, y: ev.clientY };
   }, { capture: true });
@@ -502,11 +604,10 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
   });
   on(renderer.domElement, 'pointermove', (ev) => {
     if (down) return;
-    const n = pick(ev);
-    if (n === hovered) return;
-    hovered = n;
-    host.classList.toggle('pointing', !!n);
-    paint();
+    noteHover(pick(ev));
+  });
+  on(renderer.domElement, 'pointerleave', () => {
+    if (hovered) noteHover(null);
   });
   const editor = document.getElementById('editor');
   const editorText = editor.querySelector('.ed-json');
@@ -553,7 +654,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     ray.setFromCamera(ndc, camera);
   };
   function beginEdit(n, ev) {
-    if (ev.shiftKey || (editor.hidden && !ev.altKey) || ev.button !== 0) return false;
+    if (ev.shiftKey || editor.hidden || ev.button !== 0) return false;
     ev.preventDefault();
     remember();
     controls.enabled = false;
@@ -638,28 +739,26 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
       camera.position.lerpVectors(flight.p0, flight.p1, e);
       controls.target.lerpVectors(flight.t0, flight.t1, e);
       if (k >= 1) flight = null;
-    }
-    controls.autoRotate = !reduced && !selected && !hovered && !flight && now - lastInteraction > 7000;
+      pendingZoom = 0;
+      wantDist = camera.position.distanceTo(controls.target);
+    } else easeZoom();
+    controls.autoRotate = spinOn && !reduced && !selected && !hovered && !flight && now - lastInteraction > 7000;
     controls.update();
-    const motion = reduced || document.hidden ? 0 : 1;
+    const motion = spinOn && !reduced && !document.hidden ? 1 : 0;
     const t = now / 1000;
     for (const n of model.nodes) {
       n.obj.rotation.y += n.spin * dt * motion;
-      if (n.inner?.visible) {
-        n.inner.rotation.x += dt * 0.45 * motion;
-        n.inner.rotation.y -= dt * 0.6 * motion;
-      }
       if (n.heart) {
         const beat = 1 + Math.pow(Math.max(0, Math.sin(t * 2.2)), 12) * 0.22;
         n.heart.scale.setScalar(beat);
         n.heartGlow.scale.setScalar(7 * beat);
-        n.twin.rotation.x += dt * 0.15 * motion;
       }
     }
     layoutLabels();
     if (bottom.visible) {
+      const live = !reduced && !document.hidden ? 1 : 0;
       for (const r of ripples) {
-        const p = (t * 0.08 * motion + r.userData.phase) % 1;
+        const p = (t * 0.08 * live + r.userData.phase) % 1;
         r.scale.setScalar(6 + p * 62);
         r.material.opacity = (1 - p) * (1 - p) * 0.2;
       }
@@ -691,6 +790,10 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
   const stop = () => {
     running = false;
     cancelAnimationFrame(raf);
+    clearTimeout(holdTimer);
+    clearTimeout(hideTimer);
+    panel.classList.remove('is-on', 'is-fading');
+    panel.hidden = true;
     ac.abort();
     controls.dispose();
     scene.traverse((o) => {
@@ -710,6 +813,10 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     renderer.domElement.style.pointerEvents = 'none';
   };
   stop.setBottom = (on) => { bottom.visible = !!on; };
+  stop.setRotate = (on) => {
+    spinOn = !!on;
+    if (!spinOn) controls.autoRotate = false;
+  };
   stop.reset = () => { deselect(); flyHome(0.8); };
   return stop;
 }

@@ -194,8 +194,8 @@ function showList(model) {
 }
 
 async function boot() {
-  const wowReady = import('./wow.js?v=45');
-  const sceneReady = import('./scene.js?v=45');
+  const wowReady = import('./wow.js?v=50');
+  const sceneReady = import('./scene.js?v=50');
   const res = await fetch(SOURCE, { cache: 'no-cache' });
   if (!res.ok) throw new Error(`${SOURCE}: ${res.status}`);
   const model = buildModel(await res.json());
@@ -205,6 +205,7 @@ async function boot() {
   let token = 0;
   let stopView = () => {};
   let bottomOn = false;
+  let spinOn = false;
   const toggleBottom = () => {
     bottomOn = !bottomOn;
     stopView.setBottom?.(bottomOn);
@@ -231,6 +232,12 @@ async function boot() {
     if (key === 'r') {
       e.preventDefault();
       stopView.reset?.();
+      return;
+    }
+    if (key === 't') {
+      e.preventDefault();
+      spinOn = !spinOn;
+      stopView.setRotate?.(spinOn);
       return;
     }
     if (e.key === '?') {
@@ -281,11 +288,11 @@ async function boot() {
       document.getElementById('stage').hidden = false;
       const view = mode === 'wow'
         ? await (await wowReady).startWow(cloneModel(model), {
-          neighbours, shortName, statusLabel, view: held, bottomOn,
+          neighbours, shortName, statusLabel, view: held, bottomOn, rotateOn: spinOn,
         })
         : await (await sceneReady).startScene(cloneModel(model), {
           neighbours, shortName, statusLabel, layoutUrl: LAYOUT,
-          cancelled: () => my !== token, view: held,
+          cancelled: () => my !== token, view: held, rotateOn: spinOn,
         });
       if (my !== token) {
         view?.();

@@ -9,10 +9,11 @@
 // Positions and sizes saved in data/layout.json win; any project missing
 // there is placed by a small force simulation (lines, cluster, shared tags).
 //
-// Editing (press E, or hold Alt):
-//   Alt + drag a project          move it (in the plane facing you)
-//   Alt + scroll over a project   make it bigger / smaller (thicker border)
-//   E opens the editor box, with tools:
+// T toggles rotation. It starts off.
+// Editing (press E):
+//   drag a project                move it (in the plane facing you)
+//   scroll over a project         make it bigger / smaller (thicker border)
+//   The editor tools:
 //     parent  -> drag from the parent to the child (single line)
 //     sibling -> drag from one project to the other (double line)
 //     shape   -> click a project: cube <-> pyramid (standalone)
@@ -138,7 +139,7 @@ function glowTexture() {
   return tex;
 }
 
-export async function startScene(model, { neighbours, shortName, statusLabel, layoutUrl, wow, cancelled, view }) {
+export async function startScene(model, { neighbours, shortName, statusLabel, layoutUrl, wow, cancelled, view, rotateOn }) {
   let saved = {};
   try {
     const r = await fetch(layoutUrl, { cache: 'no-cache' });
@@ -371,6 +372,7 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const wowMotion = !!wow && !reduced;
+  let spinOn = !!rotateOn;
   const agents = [];
   const agentAt = new THREE.Vector3();
   if (wowMotion && model.links.length) {
@@ -416,7 +418,6 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     on(el, 'pointerleave', () => { if (!drag) setHover(null); });
     on(el, 'pointerdown', (ev) => { if (beginEdit(n, ev)) ev.stopPropagation(); });
     on(el, 'click', () => { if (!justEdited) select(n); });
-    on(el, 'wheel', (ev) => onWheel(ev, n), { passive: false });
     labelsEl.append(el);
     trash.push(el);
     labelFor.set(n, el);
@@ -577,9 +578,8 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
 
   // Returns true when the pointer-down started an edit (so orbit/select stay out of it).
   function beginEdit(n, ev) {
-    if (ev.shiftKey) return false;
-    const mode = ev.altKey || tool === 'text' ? (editor.hidden && !ev.altKey ? null : 'move') : !editor.hidden ? tool : null;
-    if (!mode || ev.button !== 0) return false;
+    if (ev.shiftKey || editor.hidden || ev.button !== 0) return false;
+    const mode = tool === 'text' ? 'move' : tool;
     ev.preventDefault();
     if (mode === 'shape') {
       remember();
@@ -644,13 +644,13 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
 
   let wheelTarget = null, wheelAt = 0;
   function onWheel(ev, n) {
-    if (!ev.altKey && editor.hidden) return;
+    if (editor.hidden) return false;
     // Keep resizing the same project while the wheel keeps turning, even after
     // it has grown out from under the pointer.
     const burst = performance.now() - wheelAt < 400 && wheelTarget;
     if (burst) n = wheelTarget;
     n = n || pick(ev);
-    if (!n) return;               // over empty space: normal zoom
+    if (!n) return false;         // over empty space: zoom the camera
     if (!burst) remember();
     wheelTarget = n;
     wheelAt = performance.now();
@@ -661,9 +661,48 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     refreshFocus();
     clearTimeout(onWheel.t);
     onWheel.t = setTimeout(saveDraft, 250);
+    return true;
   }
-  // Capture phase on the parent, so a resize never reaches OrbitControls' zoom.
-  on(host, 'wheel', (ev) => onWheel(ev), { passive: false, capture: true });
+  // A flick used to dump the whole distance in one go, so the view sat at the
+  // near stop or the far stop. Drain the scroll a little each frame instead.
+  const zoomOff = new THREE.Vector3();
+  let wantDist = camera.position.distanceTo(controls.target);
+  let pendingZoom = 0;
+  function queueZoom(ev) {
+    if (pendingZoom === 0) wantDist = camera.position.distanceTo(controls.target);
+    let dy = ev.deltaY;
+    if (ev.deltaMode === 1) dy *= 16;
+    else if (ev.deltaMode === 2) dy *= innerHeight;
+    pendingZoom = THREE.MathUtils.clamp(pendingZoom + dy * 0.0011, -1.1, 1.1);
+  }
+  function easeZoom() {
+    if (pendingZoom !== 0) {
+      const step = THREE.MathUtils.clamp(pendingZoom, -0.075, 0.075);
+      pendingZoom -= step;
+      if (Math.abs(pendingZoom) < 1e-4) pendingZoom = 0;
+      wantDist = THREE.MathUtils.clamp(wantDist * Math.exp(step), controls.minDistance, controls.maxDistance);
+    }
+    const dist = camera.position.distanceTo(controls.target);
+    if (Math.abs(wantDist - dist) < 0.04 && pendingZoom === 0) { wantDist = dist; return false; }
+    const k = reduced ? 1 : 0.35;
+    let next = dist + (wantDist - dist) * k;
+    if (Math.abs(wantDist - next) < 0.04) next = wantDist;
+    zoomOff.copy(camera.position).sub(controls.target);
+    const len = zoomOff.length();
+    if (len < 1e-4) return false;
+    camera.position.copy(controls.target).addScaledVector(zoomOff, next / len);
+    return true;
+  }
+  // Capture on the stage, so a label (which sits above the canvas) cannot
+  // swallow the scroll. Resize wins while the editor is open.
+  on(document.getElementById('stage'), 'wheel', (ev) => {
+    if (onWheel(ev)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    queueZoom(ev);
+    lastInteraction = performance.now();
+    dirty = true;
+  }, { passive: false, capture: true });
 
   const snapshot = () => ({
     layout: Object.fromEntries(model.nodes.map((n) => [n.name, { pos: n.pos.toArray().map(round), size: round(n.k) }])),
@@ -905,7 +944,7 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
   on(el, 'pointermove', (ev) => { if (!down && !drag) pendingMove = ev; });
   on(el, 'pointerdown', (ev) => {
     flight = null;
-    const n = (ev.altKey || !editor.hidden) ? pick(ev) : null;
+    const n = editor.hidden ? null : pick(ev);
     if (n && beginEdit(n, ev)) { ev.stopPropagation(); return; }
     down = { x: ev.clientX, y: ev.clientY };
   }, { capture: true });
@@ -963,7 +1002,7 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     const dt = Math.min(0.05, (now - lastT) / 1000);
     lastT = now;
     if (pendingMove) { setHover(pick(pendingMove)); pendingMove = null; }
-    if (wowMotion && !drag && !document.hidden) {
+    if (wowMotion && spinOn && !drag && !document.hidden) {
       for (const n of model.nodes) if (n.body) n.body.rotation.y += n.spin * dt;
       for (const a of agents) {
         if (!model.links.includes(a.edge)) {
@@ -990,8 +1029,10 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
       camera.position.lerpVectors(flight.p0, flight.p1, e);
       controls.target.lerpVectors(flight.t0, flight.t1, e);
       if (p >= 1) flight = null;
+      pendingZoom = 0;
+      wantDist = camera.position.distanceTo(controls.target);
       dirty = true;
-    }
+    } else if (easeZoom()) dirty = true;
     controls.update();               // fires 'change' (and so dirty) only while moving
     if (!dirty) return;
     dirty = false;
@@ -1035,5 +1076,9 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     renderer.domElement.style.pointerEvents = 'none';
   };
   stop.reset = () => deselect(true);
+  stop.setRotate = (on) => {
+    spinOn = !!on;
+    if (!spinOn) controls.autoRotate = false;
+  };
   return stop;
 }
