@@ -372,9 +372,9 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
       b.innerHTML = '<span class="n"></span><span></span>';
       b.children[0].textContent = String(num++).padStart(2, '0');
       b.children[1].textContent = shortName(n.name);
-      on(b, 'pointerenter', () => noteHover(n));
+      on(b, 'pointerenter', () => noteHover(n, 'index'));
       on(b, 'pointerleave', () => { if (hovered === n) noteHover(null); });
-      on(b, 'click', () => select(n));
+      on(b, 'click', () => select(n, 'index'));
       indexEl.append(b);
       trash.push(b);
       indexBtn.set(n, b);
@@ -442,8 +442,65 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
   const FADE_MS = 1100;
   let overPanel = false;
   let shown = null;
+  let shownSource = 'node';
+  let selectedSource = 'node';
   let holdTimer = 0;
   let hideTimer = 0;
+  const tmp = new THREE.Vector3();
+  const above = new THREE.Vector3();
+  const camRight = new THREE.Vector3();
+  const toScreen = (v) => {
+    tmp.copy(v).project(camera);
+    return {
+      x: (tmp.x * 0.5 + 0.5) * innerWidth,
+      y: (-tmp.y * 0.5 + 0.5) * innerHeight,
+      ok: tmp.z > -1 && tmp.z < 1,
+    };
+  };
+  function placePanel(n, source) {
+    if (!n || panel.hidden) return;
+    const pw = panel.offsetWidth || 320;
+    const ph = panel.offsetHeight || 200;
+    const pad = 16;
+    const topSafe = 60;
+    const bottomSafe = 24;
+    let x = innerWidth - pw - 28;
+    let y = (innerHeight - ph) / 2;
+    let placed = false;
+    if (source === 'index') {
+      const btn = indexBtn.get(n);
+      if (btn) {
+        const br = btn.getBoundingClientRect();
+        const ir = indexEl.getBoundingClientRect();
+        if (br.width && br.height && br.bottom >= ir.top && br.top <= ir.bottom) {
+          x = br.right + 16;
+          if (x + pw > innerWidth - pad) x = Math.max(pad, br.left - pw - 16);
+          y = br.top + br.height / 2 - ph / 2;
+          placed = true;
+        }
+      }
+    }
+    if (!placed) {
+      const pt = toScreen(n.pos);
+      if (pt.ok) {
+        camRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
+        const edge = toScreen(above.copy(n.pos).addScaledVector(camRight, n.size * 0.65));
+        const halfW = edge.ok ? Math.max(20, Math.abs(edge.x - pt.x)) : 26;
+        const fr = !filtersEl.hidden && filtersEl.children.length ? filtersEl.getBoundingClientRect() : null;
+        y = THREE.MathUtils.clamp(pt.y - ph / 2, topSafe, Math.max(topSafe, innerHeight - ph - bottomSafe));
+        const maxRight = fr && y < fr.bottom && y + ph > fr.top ? fr.left - 14 : innerWidth - pad;
+        const rightX = pt.x + halfW + 18;
+        const leftX = pt.x - halfW - 18 - pw;
+        x = rightX + pw <= maxRight ? rightX : leftX >= pad ? leftX : rightX;
+      }
+    }
+    x = THREE.MathUtils.clamp(x, pad, Math.max(pad, innerWidth - pw - pad));
+    y = THREE.MathUtils.clamp(y, topSafe, Math.max(topSafe, innerHeight - ph - bottomSafe));
+    const lx = `${Math.round(x)}px`;
+    const ty = `${Math.round(y)}px`;
+    if (panel.style.left !== lx) panel.style.left = lx;
+    if (panel.style.top !== ty) panel.style.top = ty;
+  }
   function fillPanel(n) {
     shown = n;
     panel.querySelector('.panel-status').textContent = n.isCore ? 'global governance' : statusLabel(n.status);
@@ -456,19 +513,21 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = shortName(o.name);
-      on(b, 'click', () => select(o));
+      on(b, 'click', () => select(o, 'node'));
       return b;
     }));
   }
-  function reveal(n) {
-    const live = shown === n && !panel.hidden && panel.classList.contains('is-on');
+  function reveal(n, source = 'node') {
+    const live = shown === n && shownSource === source && !panel.hidden && panel.classList.contains('is-on');
+    shownSource = source;
     fillPanel(n);
     clearTimeout(hideTimer);
     hideTimer = 0;
-    if (live) return;
     const restart = panel.hidden || !panel.classList.contains('is-on');
     panel.hidden = false;
     panel.classList.remove('is-fading');
+    placePanel(n, source);
+    if (live) return;
     if (restart) {
       panel.classList.remove('is-on');
       if (!reduced) void panel.offsetWidth;
@@ -507,8 +566,8 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
       if (!selected && !overPanel && !hovered) beginFade();
     }, HOLD_MS);
   }
-  function noteHover(n) {
-    if (hovered === n) return;
+  function noteHover(n, source = 'node') {
+    if (hovered === n && (!n || shownSource === source)) return;
     hovered = n;
     host.classList.toggle('pointing', !!n);
     lastInteraction = performance.now();
@@ -516,24 +575,25 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     if (n) {
       clearTimeout(holdTimer);
       holdTimer = 0;
-      reveal(n);
+      reveal(n, source);
       return;
     }
     if (selected) {
       clearTimeout(holdTimer);
       holdTimer = 0;
-      reveal(selected);
+      reveal(selected, selectedSource);
       return;
     }
     if (!overPanel && !panel.hidden) armHold();
   }
-  function select(n) {
+  function select(n, source = 'node') {
     selected = n;
+    selectedSource = source;
     clearTimeout(holdTimer);
     holdTimer = 0;
     clearTimeout(hideTimer);
     hideTimer = 0;
-    reveal(n);
+    reveal(n, source);
     if (here) here.textContent = shortName(n.name);
     paint();
     lastInteraction = performance.now();
@@ -548,6 +608,10 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     hideTimer = 0;
     panel.classList.remove('is-on', 'is-fading');
     panel.hidden = true;
+    panel.style.left = '';
+    panel.style.top = '';
+    panel.style.left = '';
+    panel.style.top = '';
     if (here) here.textContent = 'THE MULTIVERSE';
     paint();
   }
@@ -698,16 +762,6 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     }
   });
 
-  const tmp = new THREE.Vector3();
-  const above = new THREE.Vector3();
-  const toScreen = (v) => {
-    tmp.copy(v).project(camera);
-    return {
-      x: (tmp.x * 0.5 + 0.5) * innerWidth,
-      y: (-tmp.y * 0.5 + 0.5) * innerHeight,
-      ok: tmp.z > -1 && tmp.z < 1,
-    };
-  };
   function layoutLabels() {
     for (const n of model.nodes) {
       const el = labelFor.get(n);
@@ -751,6 +805,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     scene.updateMatrixWorld();
     layoutLabels();
     refreshHover();
+    if (shown && !panel.hidden && !overPanel) placePanel(shown, shownSource);
     if (bottom.visible) {
       const live = !reduced && !document.hidden ? 1 : 0;
       const split = 0.25;
@@ -802,6 +857,8 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     clearTimeout(hideTimer);
     panel.classList.remove('is-on', 'is-fading');
     panel.hidden = true;
+    panel.style.left = '';
+    panel.style.top = '';
     ac.abort();
     controls.dispose();
     scene.traverse((o) => {
