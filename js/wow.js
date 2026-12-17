@@ -212,42 +212,23 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
   bottom.add(floor, grid);
 
   const ripples = [];
-  let beamMap = null;
-  for (let i = 0; i < 6; i++) {
-    const m = new THREE.Mesh(
-      new THREE.RingGeometry(0.992, 1, 128),
-      new THREE.MeshBasicMaterial({
-        color: NEON, transparent: true, opacity: 0, side: THREE.DoubleSide,
+  const ringPts = Array.from({ length: 128 }, (_, i) => {
+    const a = (i / 128) * Math.PI * 2;
+    return new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+  });
+  const ringGeo = new THREE.BufferGeometry().setFromPoints(ringPts);
+  for (let i = 0; i < 8; i++) {
+    const m = new THREE.LineLoop(
+      ringGeo,
+      new THREE.LineBasicMaterial({
+        color: NEON, transparent: true, opacity: 0,
         blending: THREE.AdditiveBlending, depthWrite: false,
       }),
     );
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(core.pos.x, FLOOR_Y + 0.08, core.pos.z);
-    m.userData.phase = i / 6;
+    m.position.set(core.pos.x, core.pos.y, core.pos.z);
+    m.userData.phase = i / 8;
     bottom.add(m);
     ripples.push(m);
-  }
-  {
-    const reach = Math.max(1, core.pos.y - FLOOR_Y);
-    const c = document.createElement('canvas');
-    c.width = 4; c.height = 128;
-    const g = c.getContext('2d');
-    const grd = g.createLinearGradient(0, 0, 0, 128);
-    grd.addColorStop(0, 'rgba(255,255,255,0.95)');
-    grd.addColorStop(0.55, 'rgba(255,255,255,0.45)');
-    grd.addColorStop(1, 'rgba(255,255,255,0.08)');
-    g.fillStyle = grd;
-    g.fillRect(0, 0, 4, 128);
-    beamMap = new THREE.CanvasTexture(c);
-    const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.4, 5.2, reach, 32, 1, true),
-      new THREE.MeshBasicMaterial({
-        color: NEON, map: beamMap, transparent: true, opacity: 0.28,
-        side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
-      }),
-    );
-    beam.position.set(core.pos.x, (FLOOR_Y + core.pos.y) / 2, core.pos.z);
-    bottom.add(beam);
   }
 
   const pickables = [];
@@ -772,10 +753,22 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     refreshHover();
     if (bottom.visible) {
       const live = !reduced && !document.hidden ? 1 : 0;
+      const split = 0.25;
+      const topY = core.pos.y - 0.8;
+      const floorY = FLOOR_Y + 0.08;
       for (const r of ripples) {
-        const p = (t * 0.06 * live + r.userData.phase) % 1;
-        r.scale.setScalar(3 + Math.pow(p, 1.6) * 380);
-        r.material.opacity = (1 - p) * (1 - p) * 0.28;
+        const p = (t * 0.085 * live + r.userData.phase) % 1;
+        if (p < split) {
+          const f = p / split;
+          r.position.y = THREE.MathUtils.lerp(topY, floorY, Math.pow(f, 1.15));
+          r.scale.setScalar(0.5 + f * 3.0);
+          r.material.opacity = Math.sin(Math.min(1, f * 2) * (Math.PI / 2)) * 0.55;
+        } else {
+          const q = (p - split) / (1 - split);
+          r.position.y = floorY;
+          r.scale.setScalar(3.5 + Math.pow(q, 1.7) * 380);
+          r.material.opacity = (1 - q) * (1 - q) * 0.55;
+        }
       }
     }
     for (const a of agents) {
@@ -815,7 +808,6 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
       o.geometry?.dispose?.();
       for (const m of [].concat(o.material || [])) m.dispose?.();
     });
-    beamMap?.dispose();
     composer.dispose?.();
     renderer.dispose();
     renderer.domElement.remove();
