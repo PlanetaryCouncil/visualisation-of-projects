@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=53">
+  <link rel="stylesheet" href="css/style.css?v=54">
   <script type="importmap">
   {
     "imports": {
@@ -30,6 +30,7 @@
       <aside id="keys" class="keys" hidden>
         <p><kbd>b</kbd> ray of light</p>
         <p><kbd>e</kbd> edit mode</p>
+        <p><kbd>p</kbd> pointer circle</p>
         <p><kbd>r</kbd> reset view</p>
         <p><kbd>t</kbd> rotation</p>
         <p><kbd>w</kbd> BORING / WOW</p>
@@ -51,6 +52,14 @@
   <div id="stage" hidden>
     <div id="gl"></div>
     <div id="labels" aria-hidden="true"></div>
+    <div id="pointer-ring" class="pointer-ring" aria-hidden="true" hidden>
+      <span class="pr-ripple"></span>
+      <span class="pr-ripple pr-ripple-2"></span>
+      <span class="pr-orbit">
+        <span class="pr-dot pr-dot-a"></span>
+        <span class="pr-dot pr-dot-b"></span>
+      </span>
+    </div>
 
     <canvas id="rain" aria-hidden="true" hidden></canvas>
     <div class="wow-chrome" hidden>
@@ -104,6 +113,6 @@
   </div>
 
   <noscript><p style="color:#7f7;padding:2rem;font-family:monospace">This map needs JavaScript.</p></noscript>
-  <script type="module" src="js/main.js?v=53"></script>
+  <script type="module" src="js/main.js?v=54"></script>
 </body>
 </html>

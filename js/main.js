@@ -206,6 +206,31 @@ async function boot() {
   let stopView = () => {};
   let bottomOn = false;
   let spinOn = false;
+  let pointerOn = true;
+  let hasPointer = false;
+  const pointerRing = document.getElementById('pointer-ring');
+  const syncPointer = () => {
+    if (!pointerRing) return;
+    pointerRing.hidden = !pointerOn || !hasPointer || current === 'list';
+  };
+  addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') {
+      hasPointer = false;
+      syncPointer();
+      return;
+    }
+    hasPointer = true;
+    if (pointerRing) pointerRing.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`;
+    syncPointer();
+  }, { passive: true });
+  document.addEventListener('pointerleave', () => {
+    hasPointer = false;
+    syncPointer();
+  });
+  addEventListener('blur', () => {
+    hasPointer = false;
+    syncPointer();
+  });
   const toggleBottom = () => {
     bottomOn = !bottomOn;
     stopView.setBottom?.(bottomOn);
@@ -227,6 +252,12 @@ async function boot() {
     if (key === 'b') {
       e.preventDefault();
       toggleBottom();
+      return;
+    }
+    if (key === 'p') {
+      e.preventDefault();
+      pointerOn = !pointerOn;
+      syncPointer();
       return;
     }
     if (key === 'r') {
@@ -264,6 +295,7 @@ async function boot() {
     if (mode !== 'wow') stopRain();
     current = mode;
     markMode(mode);
+    syncPointer();
     writeUrl(mode, push);
     document.querySelector('.wow-chrome').hidden = mode !== 'wow';
     document.getElementById('panel').hidden = true;
