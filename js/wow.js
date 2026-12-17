@@ -7,6 +7,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { createPicker } from './hover.js?v=51';
 
 const STATUS_COLOR = {
   active: 0x39ff88,
@@ -294,12 +295,6 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     const el = document.createElement('div');
     el.className = 'label show' + (n.isCore ? ' core' : '');
     el.textContent = shortName(n.name);
-    on(el, 'pointerenter', () => noteHover(n));
-    on(el, 'pointerleave', () => { if (hovered === n) noteHover(null); });
-    on(el, 'click', (ev) => {
-      ev.stopPropagation();
-      select(n);
-    });
     labelsEl.append(el);
     trash.push(el);
     labelFor.set(n, el);
@@ -579,34 +574,40 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
 
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
-  const pick = (ev) => {
-    const r = renderer.domElement.getBoundingClientRect();
-    ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
-    ray.setFromCamera(ndc, camera);
-    const hit = ray.intersectObjects(pickables, false)[0];
-    return hit ? hit.object.userData.node : null;
+  const pickNode = createPicker({
+    renderer, camera, scene, pickables, nodes: model.nodes, labelFor,
+  });
+  const pick = (ev) => pickNode(ev.clientX, ev.clientY);
+  let down = null, pointer = null;
+  const refreshHover = () => {
+    if (!pointer || down || drag) return;
+    noteHover(pickNode(pointer.x, pointer.y));
   };
-  let down = null;
   on(renderer.domElement, 'pointerdown', (ev) => {
     flight = null;
     lastInteraction = performance.now();
+    pointer = { x: ev.clientX, y: ev.clientY };
     const n = editor.hidden ? null : pick(ev);
     if (n && beginEdit(n, ev)) { ev.stopPropagation(); down = null; return; }
     down = { x: ev.clientX, y: ev.clientY };
   }, { capture: true });
   on(renderer.domElement, 'pointerup', (ev) => {
+    pointer = { x: ev.clientX, y: ev.clientY };
     const click = down && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) < 5;
     down = null;
-    if (!click) return;
-    const n = pick(ev);
-    if (n) select(n);
-    else deselect();
+    if (click) {
+      const n = pick(ev);
+      if (n) select(n);
+      else deselect();
+    }
+    refreshHover();
   });
   on(renderer.domElement, 'pointermove', (ev) => {
-    if (down) return;
-    noteHover(pick(ev));
+    pointer = { x: ev.clientX, y: ev.clientY };
+    refreshHover();
   });
   on(renderer.domElement, 'pointerleave', () => {
+    pointer = null;
     if (hovered) noteHover(null);
   });
   const editor = document.getElementById('editor');
@@ -722,7 +723,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
       const tip = toScreen(above);
       if (!tip.ok) { el.style.visibility = 'hidden'; continue; }
       el.style.visibility = '';
-      el.style.transform = `translate3d(${tip.x | 0}px, ${tip.y | 0}px, 0) translate(-50%, calc(-100% - 2px))`;
+      el.style.transform = `translate3d(${tip.x.toFixed(1)}px, ${tip.y.toFixed(1)}px, 0) translate(-50%, calc(-100% - 2px))`;
     }
   }
 
@@ -754,7 +755,9 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
         n.heartGlow.scale.setScalar(7 * beat);
       }
     }
+    scene.updateMatrixWorld();
     layoutLabels();
+    refreshHover();
     if (bottom.visible) {
       const live = !reduced && !document.hidden ? 1 : 0;
       for (const r of ripples) {

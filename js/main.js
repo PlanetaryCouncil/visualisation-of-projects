@@ -194,8 +194,8 @@ function showList(model) {
 }
 
 async function boot() {
-  const wowReady = import('./wow.js?v=50');
-  const sceneReady = import('./scene.js?v=50');
+  const wowReady = import('./wow.js?v=51');
+  const sceneReady = import('./scene.js?v=51');
   const res = await fetch(SOURCE, { cache: 'no-cache' });
   if (!res.ok) throw new Error(`${SOURCE}: ${res.status}`);
   const model = buildModel(await res.json());

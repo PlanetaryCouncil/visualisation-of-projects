@@ -27,6 +27,7 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { createPicker } from './hover.js?v=51';
 
 const NEON = 0x39ff88;
 const BORDER_PX = 1.3;                       // border width at size 1
@@ -414,10 +415,6 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     const el = document.createElement('div');
     el.className = 'label show' + (n.isCore ? ' core' : '');
     el.textContent = shortName(n.name);
-    on(el, 'pointerenter', () => setHover(n));
-    on(el, 'pointerleave', () => { if (!drag) setHover(null); });
-    on(el, 'pointerdown', (ev) => { if (beginEdit(n, ev)) ev.stopPropagation(); });
-    on(el, 'click', () => { if (!justEdited) select(n); });
     labelsEl.append(el);
     trash.push(el);
     labelFor.set(n, el);
@@ -517,16 +514,11 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
   };
-  const pick = (ev) => {
-    aim(ev);
-    const hit = ray.intersectObjects(pickables, false)[0];
-    return hit ? hit.object.userData.node : null;
-  };
-  const nodeUnder = (ev) => {
-    const label = document.elementFromPoint(ev.clientX, ev.clientY);
-    const fromLabel = label && [...labelFor].find(([, el]) => el === label)?.[0];
-    return fromLabel || pick(ev);
-  };
+  const pickNode = createPicker({
+    renderer, camera, scene, pickables, nodes: model.nodes, labelFor,
+  });
+  const pick = (ev) => pickNode(ev.clientX, ev.clientY);
+  const nodeUnder = (ev) => pick(ev);
 
   /* ---------- picking a line (click it, then Backspace removes it) ---------- */
   const sA = new THREE.Vector2(), sB = new THREE.Vector2(), sP = new THREE.Vector2();
@@ -939,27 +931,45 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
   });
 
   /* ---------- pointer on the canvas ---------- */
-  let down = null, pendingMove = null;
+  let down = null, pointer = null;
   const el = renderer.domElement;
-  on(el, 'pointermove', (ev) => { if (!down && !drag) pendingMove = ev; });
+  const refreshHover = () => {
+    if (!pointer || down || drag) return false;
+    const next = pickNode(pointer.x, pointer.y);
+    if (next === hovered) return false;
+    setHover(next);
+    return true;
+  };
+  on(el, 'pointermove', (ev) => {
+    pointer = { x: ev.clientX, y: ev.clientY };
+    if (!down && !drag) refreshHover();
+  });
   on(el, 'pointerdown', (ev) => {
     flight = null;
+    pointer = { x: ev.clientX, y: ev.clientY };
     const n = editor.hidden ? null : pick(ev);
     if (n && beginEdit(n, ev)) { ev.stopPropagation(); return; }
     down = { x: ev.clientX, y: ev.clientY };
   }, { capture: true });
   on(el, 'pointerup', (ev) => {
+    pointer = { x: ev.clientX, y: ev.clientY };
     if (justEdited) { down = null; return; }
     const click = down && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) < 5;
     down = null;
-    if (!click) return;
+    if (!click) {
+      refreshHover();
+      return;
+    }
     const n = pick(ev);
-    if (n) { pickLine(null); select(n); return; }
-    const l = lineUnder(ev);
-    pickLine(l);
-    if (!l && selected) deselect(false);
+    if (n) { pickLine(null); select(n); }
+    else {
+      const l = lineUnder(ev);
+      pickLine(l);
+      if (!l && selected) deselect(false);
+    }
+    refreshHover();
   });
-  on(el, 'pointerleave', () => { pendingMove = null; if (!drag) setHover(null); });
+  on(el, 'pointerleave', () => { pointer = null; if (!drag) setHover(null); });
 
   on(window, 'resize', () => {
     W = innerWidth; H = innerHeight;
@@ -978,14 +988,14 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     for (const n of model.nodes) {
       const el = labelFor.get(n);
       up.copy(n.pos);
-      up.y += n.size * 0.5 * (n.standalone ? PYR_H : 1) * n.k;
+      up.y += n.size * 0.5 * (n.standalone ? PYR_H : 1) * n.obj.scale.y;
       tmp.copy(up).project(camera);
       if (tmp.z > 1 || tmp.z < -1) { el.style.visibility = 'hidden'; continue; }
       const ax = (tmp.x * 0.5 + 0.5) * W;
       const ay = (-tmp.y * 0.5 + 0.5) * H;
       el.style.visibility = '';
       el.style.zIndex = String(1000 - Math.round(camera.position.distanceTo(n.obj.position)));
-      el.style.transform = `translate3d(${ax | 0}px, ${ay | 0}px, 0) translate(-50%, calc(-100% - 2px))`;
+      el.style.transform = `translate3d(${ax.toFixed(1)}px, ${ay.toFixed(1)}px, 0) translate(-50%, calc(-100% - 2px))`;
     }
   }
 
@@ -1001,7 +1011,6 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     const now = performance.now();
     const dt = Math.min(0.05, (now - lastT) / 1000);
     lastT = now;
-    if (pendingMove) { setHover(pick(pendingMove)); pendingMove = null; }
     if (wowMotion && spinOn && !drag && !document.hidden) {
       for (const n of model.nodes) if (n.body) n.body.rotation.y += n.spin * dt;
       for (const a of agents) {
@@ -1040,6 +1049,11 @@ const GAP_PX = 1.0;                // half the distance between the two strands'
     if (!camera.position.equals(lastCam)) { lastCam.copy(camera.position); siblingLines().forEach(redrawLink); }
 
     layoutLabels();
+    if (refreshHover()) {
+      dirty = false;
+      scene.updateMatrixWorld();
+      layoutLabels();
+    }
     renderer.render(scene, camera);
   }
 
