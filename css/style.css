@@ -41,7 +41,6 @@ button { font: inherit; color: inherit; }
           mask-image: linear-gradient(90deg, rgba(0,0,0,.5) 0, transparent 9%, transparent 85%, #000 100%);
 }
 .wow-chrome { pointer-events: none; }
-.wow-chrome .side-left { pointer-events: auto; }
 .side-left {
   position: absolute; z-index: 5; left: 30px; top: 60px; bottom: 148px; width: 400px;
   display: flex; flex-direction: column; gap: 14px; overflow: hidden;
@@ -65,10 +64,11 @@ button { font: inherit; color: inherit; }
 }
 .filters button[aria-pressed="true"] { color: var(--bg); background: var(--neon); border-color: var(--neon); }
 .filters button:hover { border-color: var(--neon); color: var(--ink); }
-.index { overflow-y: auto; padding-right: 6px; scrollbar-width: thin; }
+.index { width: fit-content; max-width: 100%; overflow-y: auto; padding-right: 6px; scrollbar-width: thin; }
 .index h3 { font-family: var(--display); font-weight: 400; font-size: 10px; letter-spacing: .35em; color: var(--ink-faint); margin: 12px 0 4px; text-transform: uppercase; }
 .index button {
-  display: flex; gap: 8px; width: 100%; text-align: left; background: none; border: 0; cursor: pointer;
+  display: flex; gap: 8px; width: fit-content; max-width: 100%; pointer-events: auto;
+  text-align: left; background: none; border: 0; cursor: pointer;
   padding: 3px 0; font-size: 11.5px; color: var(--ink-dim); line-height: 1.35; white-space: nowrap;
 }
 .index button .n { color: var(--ink-faint); min-width: 22px; flex: none; }
