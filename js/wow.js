@@ -201,20 +201,21 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
   const bottom = new THREE.Group();
   bottom.visible = !!bottomOn;
   scene.add(bottom);
-  const floor = new THREE.PolarGridHelper(70, 24, 10, 80, 0x1a6b3d, 0x0f3d24);
+  const floor = new THREE.PolarGridHelper(140, 24, 18, 96, 0x1a6b3d, 0x0f3d24);
   floor.position.set(core.pos.x, FLOOR_Y, core.pos.z);
   floor.material.transparent = true;
-  floor.material.opacity = 0.34;
-  const grid = new THREE.GridHelper(460, 80, 0x0b2a18, 0x0b2a18);
+  floor.material.opacity = 0.28;
+  const grid = new THREE.GridHelper(900, 120, 0x0b2a18, 0x0b2a18);
   grid.position.set(core.pos.x, FLOOR_Y - 0.05, core.pos.z);
   grid.material.transparent = true;
-  grid.material.opacity = 0.4;
+  grid.material.opacity = 0.34;
   bottom.add(floor, grid);
 
   const ripples = [];
-  for (let i = 0; i < 4; i++) {
+  let beamMap = null;
+  for (let i = 0; i < 6; i++) {
     const m = new THREE.Mesh(
-      new THREE.RingGeometry(0.97, 1, 96),
+      new THREE.RingGeometry(0.992, 1, 128),
       new THREE.MeshBasicMaterial({
         color: NEON, transparent: true, opacity: 0, side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending, depthWrite: false,
@@ -222,17 +223,27 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     );
     m.rotation.x = -Math.PI / 2;
     m.position.set(core.pos.x, FLOOR_Y + 0.08, core.pos.z);
-    m.userData.phase = i / 4;
+    m.userData.phase = i / 6;
     bottom.add(m);
     ripples.push(m);
   }
   {
     const reach = Math.max(1, core.pos.y - FLOOR_Y);
+    const c = document.createElement('canvas');
+    c.width = 4; c.height = 128;
+    const g = c.getContext('2d');
+    const grd = g.createLinearGradient(0, 0, 0, 128);
+    grd.addColorStop(0, 'rgba(255,255,255,0.95)');
+    grd.addColorStop(0.55, 'rgba(255,255,255,0.45)');
+    grd.addColorStop(1, 'rgba(255,255,255,0.08)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, 4, 128);
+    beamMap = new THREE.CanvasTexture(c);
     const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.08, 0.7, reach, 12, 1, true),
+      new THREE.CylinderGeometry(0.4, 5.2, reach, 32, 1, true),
       new THREE.MeshBasicMaterial({
-        color: NEON, transparent: true, opacity: 0.12,
-        blending: THREE.AdditiveBlending, depthWrite: false,
+        color: NEON, map: beamMap, transparent: true, opacity: 0.28,
+        side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
       }),
     );
     beam.position.set(core.pos.x, (FLOOR_Y + core.pos.y) / 2, core.pos.z);
@@ -380,6 +391,8 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
       b.innerHTML = '<span class="n"></span><span></span>';
       b.children[0].textContent = String(num++).padStart(2, '0');
       b.children[1].textContent = shortName(n.name);
+      on(b, 'pointerenter', () => noteHover(n));
+      on(b, 'pointerleave', () => { if (hovered === n) noteHover(null); });
       on(b, 'click', () => select(n));
       indexEl.append(b);
       trash.push(b);
@@ -426,7 +439,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
       lab.classList.toggle('dim', !on);
       const btn = indexBtn.get(n);
       if (btn) {
-        btn.classList.toggle('on', n === selected);
+        btn.classList.toggle('on', n === selected || n === hovered);
         btn.classList.toggle('dim', !matches(n));
       }
     }
@@ -440,16 +453,6 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
   }
   function flyHome(dur) {
     flyTo(HOME.pos, HOME.target, dur);
-  }
-  function flyToNode(n) {
-    const dir = camera.position.clone().sub(controls.target);
-    if (dir.length() < 1) dir.set(0, 0.3, 1);
-    dir.normalize();
-    dir.y = THREE.MathUtils.clamp(dir.y, 0.15, 0.55);
-    dir.normalize();
-    const dist = n.isCore ? 28 : 16;
-    const target = n.pos.clone();
-    flyTo(target.clone().add(dir.multiplyScalar(dist)), target, reduced ? 0.01 : 0.7);
   }
   // The box fades in on a cube. After the pointer leaves the cube it stays
   // for 10s, long enough to reach it. On the box it holds. Leaving the box
@@ -502,12 +505,12 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
   }
   function finishFade() {
     hideTimer = 0;
-    if (overPanel || hovered || panel.classList.contains('is-on')) return;
+    if (selected || overPanel || hovered || panel.classList.contains('is-on')) return;
     panel.hidden = true;
     panel.classList.remove('is-fading', 'is-on');
   }
   function beginFade() {
-    if (overPanel || hovered || panel.hidden) return;
+    if (selected || overPanel || hovered || panel.hidden) return;
     clearTimeout(holdTimer);
     holdTimer = 0;
     panel.classList.remove('is-on');
@@ -516,10 +519,11 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     hideTimer = setTimeout(finishFade, reduced ? 0 : FADE_MS + 80);
   }
   function armHold() {
+    if (selected) return;
     clearTimeout(holdTimer);
     holdTimer = setTimeout(() => {
       holdTimer = 0;
-      if (!overPanel && !hovered) beginFade();
+      if (!selected && !overPanel && !hovered) beginFade();
     }, HOLD_MS);
   }
   function noteHover(n) {
@@ -534,16 +538,24 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
       reveal(n);
       return;
     }
+    if (selected) {
+      clearTimeout(holdTimer);
+      holdTimer = 0;
+      reveal(selected);
+      return;
+    }
     if (!overPanel && !panel.hidden) armHold();
   }
   function select(n) {
     selected = n;
+    clearTimeout(holdTimer);
+    holdTimer = 0;
+    clearTimeout(hideTimer);
+    hideTimer = 0;
     reveal(n);
     if (here) here.textContent = shortName(n.name);
     paint();
-    flyToNode(n);
     lastInteraction = performance.now();
-    if (!overPanel && !hovered) armHold();
   }
   function deselect() {
     selected = null;
@@ -565,12 +577,12 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
   on(panel, 'pointerleave', () => {
     overPanel = false;
     requestAnimationFrame(() => {
-      if (overPanel || hovered) return;
+      if (selected || overPanel || hovered) return;
       beginFade();
     });
   });
 
-  on(panel.querySelector('.panel-close'), 'click', () => { deselect(); flyHome(0.6); });
+  on(panel.querySelector('.panel-close'), 'click', () => deselect());
 
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
@@ -761,9 +773,9 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     if (bottom.visible) {
       const live = !reduced && !document.hidden ? 1 : 0;
       for (const r of ripples) {
-        const p = (t * 0.08 * live + r.userData.phase) % 1;
-        r.scale.setScalar(6 + p * 62);
-        r.material.opacity = (1 - p) * (1 - p) * 0.2;
+        const p = (t * 0.06 * live + r.userData.phase) % 1;
+        r.scale.setScalar(3 + Math.pow(p, 1.6) * 380);
+        r.material.opacity = (1 - p) * (1 - p) * 0.28;
       }
     }
     for (const a of agents) {
@@ -803,6 +815,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
       o.geometry?.dispose?.();
       for (const m of [].concat(o.material || [])) m.dispose?.();
     });
+    beamMap?.dispose();
     composer.dispose?.();
     renderer.dispose();
     renderer.domElement.remove();
