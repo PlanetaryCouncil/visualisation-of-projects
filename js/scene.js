@@ -58,7 +58,7 @@ function layout(model, saved) {
     const s = saved[n.name]?.pos;
     const ok = Array.isArray(s) && s.length === 3;
     n.fixed = true;
-    n.p = ok ? new THREE.Vector3(...s) : flat.get(n);
+    n.p = ok ? new THREE.Vector3(s[0], s[1], 0) : flat.get(n);
     n.v = new THREE.Vector3();
   }
   if (N.some((n) => !n.fixed)) {
@@ -158,10 +158,7 @@ export async function startScene(model, { neighbours, shortName, statusLabel, la
   if (draft?.layout) saved = { ...saved, ...draft.layout };
   model.links = [];
 
-  if (Array.isArray(draft?.standalone)) {
-    const set = new Set(draft.standalone);
-    for (const n of model.nodes) n.standalone = set.has(n.name);
-  }
+
 
   document.getElementById('stage').hidden = false;
   const host = document.getElementById('gl');
@@ -175,7 +172,7 @@ export async function startScene(model, { neighbours, shortName, statusLabel, la
   if (view?.nodes) {
     for (const n of model.nodes) {
       const p = view.nodes[n.name];
-      if (Array.isArray(p) && p.length === 3) n.start = new THREE.Vector3(p[0], p[1], p[2]);
+      if (Array.isArray(p) && p.length === 3) n.start = new THREE.Vector3(p[0], p[1], 0);
     }
   }
 
@@ -235,7 +232,7 @@ export async function startScene(model, { neighbours, shortName, statusLabel, la
 
   /* ---------- nodes: one colour; size = attention; cube or pyramid ---------- */
   const pickables = [];
-  const PYR_R = 0.85, PYR_H = 1.35;    // pyramid: base circumradius and height, × size
+  const PYR_R = 1 / Math.sqrt(3), PYR_H = 1; // triangle fits the same box as the cube
   const bodyGeometry = (n) => n.standalone
     ? new THREE.ConeGeometry(n.size * PYR_R, n.size * PYR_H, 3, 1)      // triangular pyramid
     : new THREE.BoxGeometry(n.size, n.size, n.size);
@@ -277,8 +274,8 @@ export async function startScene(model, { neighbours, shortName, statusLabel, la
     n.k = 1;
     const g = new THREE.Group();
     g.position.copy(n.start);
-    g.rotation.set(0.15, (n.rank * 0.7) % Math.PI, 0);
-    n.spin = (seeded(n.name)() - 0.5) * 0.45;
+    g.rotation.set(0, 0, 0);
+    n.spin = 0.35;
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: NEON, transparent: true, opacity: 0.25, depthWrite: false, blending: THREE.AdditiveBlending }));
     halo.scale.setScalar(n.size * 2);
     g.add(halo);

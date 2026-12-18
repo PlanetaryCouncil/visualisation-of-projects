@@ -21,7 +21,7 @@ export const statusLabel = (s) => (s || '').replace(/-/g, ' ');
 
 // Turn the source JSON into nodes + links. Order in the source array = priority.
 function buildModel({ hq, projects }) {
-  const nodes = projects.map((p, i) => ({
+  const nodes = projects.filter((p) => !p.hidden).map((p, i) => ({
     ...p,
     id: slug(p.name),
     rank: i,
@@ -194,8 +194,8 @@ function showList(model) {
 }
 
 async function boot() {
-  const wowReady = import('./wow.js?v=55');
-  const sceneReady = import('./scene.js?v=52');
+  const wowReady = import('./wow.js?v=61');
+  const sceneReady = import('./scene.js?v=61');
   const res = await fetch(SOURCE, { cache: 'no-cache' });
   if (!res.ok) throw new Error(`${SOURCE}: ${res.status}`);
   const model = buildModel(await res.json());
@@ -320,7 +320,7 @@ async function boot() {
       document.getElementById('stage').hidden = false;
       const view = mode === 'wow'
         ? await (await wowReady).startWow(cloneModel(model), {
-          neighbours, shortName, statusLabel, view: held, bottomOn, rotateOn: spinOn,
+          neighbours, shortName, statusLabel, layoutUrl: LAYOUT, view: held, bottomOn, rotateOn: spinOn,
         })
         : await (await sceneReady).startScene(cloneModel(model), {
           neighbours, shortName, statusLabel, layoutUrl: LAYOUT,

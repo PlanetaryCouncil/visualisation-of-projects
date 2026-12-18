@@ -1,1 +1,210 @@
-{}
+{
+  "Planetary Council": {
+    "pos": [
+      1.9,
+      10,
+      0
+    ],
+    "size": 1
+  },
+  "Live Agent Fleet (Command & Control Dashboard)": {
+    "pos": [
+      -26.6,
+      10.9,
+      0
+    ],
+    "size": 1
+  },
+  "Independent Tribunal": {
+    "pos": [
+      13,
+      9.7,
+      0
+    ],
+    "size": 1
+  },
+  "BaseX.com": {
+    "pos": [
+      22,
+      9.1,
+      0
+    ],
+    "size": 1
+  },
+  "Mars Robertson": {
+    "pos": [
+      -15.5,
+      22.9,
+      0
+    ],
+    "size": 1
+  },
+  "Money from the Future": {
+    "pos": [
+      -6,
+      20.7,
+      0
+    ],
+    "size": 1
+  },
+  "Network State Genesis": {
+    "pos": [
+      -3,
+      -4.9,
+      0
+    ],
+    "size": 1
+  },
+  "Future Vision XPRIZE": {
+    "pos": [
+      29.8,
+      16.6,
+      0
+    ],
+    "size": 1
+  },
+  "Selfie Gallery": {
+    "pos": [
+      21.1,
+      26.3,
+      0
+    ],
+    "size": 1
+  },
+  "Haiku Command-Line Poems": {
+    "pos": [
+      29.5,
+      21.1,
+      0
+    ],
+    "size": 1
+  },
+  "AI Brain Farts": {
+    "pos": [
+      29.1,
+      25.7,
+      0
+    ],
+    "size": 1
+  },
+  "Personal Wiki": {
+    "pos": [
+      -23.4,
+      19.7,
+      0
+    ],
+    "size": 1
+  },
+  "Solarpunk Estates": {
+    "pos": [
+      -15.6,
+      29.8,
+      0
+    ],
+    "size": 1
+  },
+  "Dating Relating": {
+    "pos": [
+      -22.5,
+      26.5,
+      0
+    ],
+    "size": 1
+  },
+  "Legal Screenshot": {
+    "pos": [
+      10.7,
+      2.9,
+      0
+    ],
+    "size": 1
+  },
+  "Ultra Magic Hands": {
+    "pos": [
+      -6,
+      27.1,
+      0
+    ],
+    "size": 1
+  },
+  "Ministry of Memes and Better Propaganda": {
+    "pos": [
+      -4.5,
+      -0.4,
+      0
+    ],
+    "size": 1
+  },
+  "Laughter Scale": {
+    "pos": [
+      12.2,
+      25.5,
+      0
+    ],
+    "size": 1
+  },
+  "Art Benchmark": {
+    "pos": [
+      -13.9,
+      10.3,
+      0
+    ],
+    "size": 1
+  },
+  "Publishing Pipeline": {
+    "pos": [
+      -19.5,
+      12.9,
+      0
+    ],
+    "size": 1
+  },
+  "Marsita the Ultra": {
+    "pos": [
+      -10.5,
+      15.6,
+      0
+    ],
+    "size": 1
+  },
+  "Wordshaping": {
+    "pos": [
+      4.7,
+      25.2,
+      0
+    ],
+    "size": 1
+  },
+  "Ministry of Fixing Civilisation": {
+    "pos": [
+      -4.3,
+      4.1,
+      0
+    ],
+    "size": 1
+  },
+  "The War Crimes Safari": {
+    "pos": [
+      11.5,
+      -1.9,
+      0
+    ],
+    "size": 1
+  },
+  "They Have Us For Idiots": {
+    "pos": [
+      -3.1,
+      -10.2,
+      0
+    ],
+    "size": 1
+  },
+  "The Trumpisms Register": {
+    "pos": [
+      -5.6,
+      -15,
+      0
+    ],
+    "size": 1
+  }
+}

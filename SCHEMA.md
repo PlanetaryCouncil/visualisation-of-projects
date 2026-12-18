@@ -33,6 +33,7 @@ The map reads one JSON document. The dashboard is the source of truth; this repo
 | `part_of` | no | Parent projects ("this is part of that"). Drawn as a single line. |
 | `connects_to` | no | Siblings. Drawn as a double line, either direction. Not every sibling needs one. A pair with both a parent and a sibling link shows the parent line. |
 | `standalone` | no | `true` = self-sufficient, no external dependencies. Drawn as a triangular pyramid instead of a cube. |
+| `hidden` | no | `true` = stay in the file, stay off the map, the list, and the tag chips. |
 | `about` | no | Longer description (AI-polished). Not displayed. |
 | `mars_wrote` | no | Mars’s own words, kept verbatim and never rewritten. Not displayed. |
 

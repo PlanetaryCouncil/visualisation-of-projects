@@ -96,12 +96,12 @@ function layOut(model, clusters) {
   }
 }
 
-export async function startWow(model, { neighbours, shortName, statusLabel, view, bottomOn, rotateOn }) {
+export async function startWow(model, { neighbours, shortName, statusLabel, layoutUrl, view, bottomOn, rotateOn }) {
   let spinOn = !!rotateOn;
   document.getElementById('stage').hidden = false;
   document.body.classList.add('wow-on');
   const hereEl = document.getElementById('here');
-  if (hereEl) hereEl.textContent = 'THE MULTIVERSE';
+  if (hereEl) hereEl.textContent = 'THE SOURCE';
 
   const ac = new AbortController();
   const signal = ac.signal;
@@ -152,21 +152,25 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
   const clusters = clustersOf(model);
   layOut(model, clusters);
   const core = model.nodes.find((n) => n.isCore) || model.nodes[0];
-  if (view?.nodes) {
+  const pin = (src) => {
+    if (!src) return;
     for (const n of model.nodes) {
-      const p = view.nodes[n.name];
-      if (Array.isArray(p) && p.length === 3) n.pos = new THREE.Vector3(p[0], p[1], p[2]);
+      const p = src[n.name]?.pos ?? src[n.name];
+      const xyz = Array.isArray(p) ? p : p?.pos;
+      if (Array.isArray(xyz) && xyz.length === 3) n.pos = new THREE.Vector3(xyz[0], xyz[1], 0);
     }
-  } else {
+  };
+  if (view?.nodes) pin(view.nodes);
+  else {
+    if (layoutUrl) {
+      try {
+        const r = await fetch(layoutUrl, { cache: 'no-cache' });
+        if (r.ok) pin(await r.json());
+      } catch { /* circle stays */ }
+    }
     try {
       const draft = JSON.parse(localStorage.getItem('projects-multiverse:draft-v3') || 'null');
-      const layout = draft?.layout;
-      if (layout) {
-        for (const n of model.nodes) {
-          const p = layout[n.name]?.pos;
-          if (Array.isArray(p) && p.length === 3) n.pos = new THREE.Vector3(p[0], p[1], p[2]);
-        }
-      }
+      pin(draft?.layout);
     } catch { /* private mode */ }
   }
   model.links = [];
@@ -225,7 +229,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
         blending: THREE.AdditiveBlending, depthWrite: false,
       }),
     );
-    m.position.set(core.pos.x, core.pos.y, core.pos.z);
+    m.position.set(core.pos.x, FLOOR_Y + 0.08, core.pos.z);
     m.userData.phase = i / 8;
     bottom.add(m);
     ripples.push(m);
@@ -239,15 +243,17 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     const g = new THREE.Group();
     g.position.copy(n.pos);
     n.pos = g.position;
-    const box = new THREE.BoxGeometry(size, size, size);
-    const face = new THREE.Mesh(box, new THREE.MeshBasicMaterial({
+    const geo = n.standalone
+      ? new THREE.ConeGeometry(size / Math.sqrt(3), size, 3)
+      : new THREE.BoxGeometry(size, size, size);
+    const face = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
       color, transparent: true, opacity: 0.07,
       blending: THREE.AdditiveBlending, depthWrite: false,
     }));
     face.userData.node = n;
     pickables.push(face);
     const edges = new THREE.LineSegments(
-      new THREE.EdgesGeometry(box),
+      new THREE.EdgesGeometry(geo),
       new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.95 }),
     );
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -274,8 +280,8 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     }
     n.obj = g;
     n.mats = mats;
-    n.spin = (Math.random() - 0.5) * 0.22;
-    g.rotation.y = Math.random() * Math.PI;
+    n.spin = 0.18;
+    g.rotation.set(0, 0, 0);
     scene.add(g);
   }
 
@@ -612,7 +618,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     panel.style.top = '';
     panel.style.left = '';
     panel.style.top = '';
-    if (here) here.textContent = 'THE MULTIVERSE';
+    if (here) here.textContent = 'THE SOURCE';
     paint();
   }
   on(panel, 'pointerenter', () => {
@@ -808,22 +814,12 @@ export async function startWow(model, { neighbours, shortName, statusLabel, view
     if (shown && !panel.hidden && !overPanel) placePanel(shown, shownSource);
     if (bottom.visible) {
       const live = !reduced && !document.hidden ? 1 : 0;
-      const split = 0.25;
-      const topY = core.pos.y - 0.8;
       const floorY = FLOOR_Y + 0.08;
       for (const r of ripples) {
         const p = (t * 0.085 * live + r.userData.phase) % 1;
-        if (p < split) {
-          const f = p / split;
-          r.position.y = THREE.MathUtils.lerp(topY, floorY, Math.pow(f, 1.15));
-          r.scale.setScalar(0.5 + f * 3.0);
-          r.material.opacity = Math.sin(Math.min(1, f * 2) * (Math.PI / 2)) * 0.55;
-        } else {
-          const q = (p - split) / (1 - split);
-          r.position.y = floorY;
-          r.scale.setScalar(3.5 + Math.pow(q, 1.7) * 380);
-          r.material.opacity = (1 - q) * (1 - q) * 0.55;
-        }
+        r.position.set(core.pos.x, floorY, core.pos.z);
+        r.scale.setScalar(0.4 + Math.pow(p, 1.7) * 380);
+        r.material.opacity = (1 - p) * (1 - p) * 0.55;
       }
     }
     for (const a of agents) {
