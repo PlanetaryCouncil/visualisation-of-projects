@@ -3,26 +3,126 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Not here</title>
+  <title>404 · Nowhere</title>
   <script>
-    // On marsrobertson.com, any page this site doesn't have belongs to the old
-    // site, which now lives at legacy.marsrobertson.com. Old links keep working:
-    //   /random.html      -> legacy.marsrobertson.com/random.html
-    //   /legacy[/...]     -> legacy.marsrobertson.com/[...]
+    // The old marsrobertson.com now lives at archive.marsrobertson.com.
+    // Anything that was there still opens: /hack/, /memes/..., /random.html.
+    // /archive/... and /legacy/... go there too. Everything else is a real 404.
     (function () {
       var host = location.hostname.replace(/^www\./, '');
       if (host !== 'marsrobertson.com') return;
-      var path = location.pathname.replace(/^\/legacy(\/|$)/, '/');
-      location.replace('https://legacy.marsrobertson.com' + path + location.search + location.hash);
+      var ARCHIVE = 'https://archive.marsrobertson.com';
+      var OLD = ['100-pomyslow-100-trylionow.pdf', 'An_attempt_towards_unified_AI_alignment_metric_-_the_extended_definition_of_LIFE_-_LessWrong.pdf',
+        'Bridging_Loan_Essential_Information.pdf', 'CREDITS.txt', 'IMG_3774.jpeg', 'LICENSE.txt',
+        'List_of_terrorists_to_be_arrested_in_the_UK_due_to_support_to_Palestine_Action.pdf',
+        'Marsita_Taktycznie_Logicznie_Matematycznie.mp3', 'TDF_Builders_Open_Call.pdf', 'allowlist.csv', 'artforsale', 'assets',
+        'avatar.gif', 'avatar.jpg', 'change.jpg', 'dearmoon-artists.jpg', 'dearmoon-notes.html', 'elements.html', 'files',
+        'galactic-federation.jpg', 'generic.html', 'genesis.jpg', 'gitcoin', 'hack', 'images', 'important-bag.jpg', 'kleros',
+        'mars-wechat.png', 'marsita.jpg', 'mayc88.pdf', 'memes', 'mythseeding.png', 'nationalisation-of-rail.pdf', 'paypal',
+        'portal.jpg', 'preview.jpg', 'random.html', 'regenerative-cities.jpg', 'solarpunk', 'tokens', 'ultramagic', 'utils',
+        'whitehaven-property.pdf', 'xmas.gif'];
+      var path = location.pathname, first = '';
+      try { first = decodeURIComponent(path.split('/')[1] || ''); } catch (e) {}
+      if (first === 'archive' || first === 'legacy') path = path.replace(/^\/[^\/]+/, '') || '/';
+      else if (OLD.indexOf(first) < 0) return;
+      location.replace(ARCHIVE + path + location.search + location.hash);
     })();
   </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
   <style>
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #020805; color: #9fdcb4;
-      font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .08em; }
-    a { color: #39ff88; }
+    :root { --bg: #020805; --ink: #b9ffd2; --dim: #5fa87a; --faint: #2c5a3d; --neon: #39ff88;
+      --display: "Share Tech Mono", ui-monospace, monospace; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      min-height: 100vh; display: grid; place-items: center; padding: 32px 16px;
+      color: var(--ink); font-family: var(--display); letter-spacing: .14em; text-transform: uppercase;
+      background:
+        radial-gradient(1px 1px at 12% 18%, rgba(125,255,176,.5), transparent),
+        radial-gradient(1px 1px at 78% 12%, rgba(125,255,176,.4), transparent),
+        radial-gradient(1px 1px at 64% 82%, rgba(125,255,176,.35), transparent),
+        radial-gradient(1px 1px at 22% 74%, rgba(125,255,176,.4), transparent),
+        radial-gradient(1px 1px at 90% 58%, rgba(125,255,176,.3), transparent),
+        radial-gradient(1px 1px at 40% 8%, rgba(125,255,176,.3), transparent),
+        radial-gradient(1px 1px at 6% 46%, rgba(125,255,176,.3), transparent),
+        radial-gradient(ellipse at 50% 45%, #04140b 0%, var(--bg) 70%);
+      background-color: var(--bg);
+    }
+    main { width: min(560px, 100%); text-align: center; }
+    svg { width: 100%; height: auto; display: block; overflow: visible; }
+    .code { font-size: clamp(56px, 16vw, 96px); line-height: 1; margin: 8px 0 14px; color: #fff; letter-spacing: .22em;
+      text-shadow: 0 0 18px rgba(57,255,136,.55); padding-left: .22em; }
+    .say { margin: 0 0 6px; font-size: 13px; color: var(--ink); }
+    .path { margin: 0 0 28px; font-size: 11px; color: var(--dim); text-transform: none; letter-spacing: .06em;
+      overflow-wrap: anywhere; }
+    nav { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    nav a { color: var(--neon); text-decoration: none; font-size: 12px; padding: 8px 14px; border: 1px solid var(--faint); border-radius: 3px; }
+    nav a:hover, nav a:focus-visible { border-color: var(--neon); color: #fff; outline: none; }
+    .splash { transform-origin: 470px 70px; transform-box: view-box; animation: breathe 2.8s ease-in-out infinite; }
+    @keyframes breathe { 0%, 100% { opacity: .75; transform: scale(.92); } 50% { opacity: 1; transform: scale(1.08); } }
+    @media (prefers-reduced-motion: reduce) { .splash { animation: none; } }
   </style>
 </head>
 <body>
-  <p>Nothing here. <a href="/">Back to the map</a></p>
+  <main>
+    <!-- One project, one line out of it, and the line ends in empty space. -->
+    <svg viewBox="0 0 560 220" role="img" aria-label="A cube with a single line leaving it, ending in a small burst of light in empty space">
+      <defs>
+        <radialGradient id="core">
+          <stop offset="0" stop-color="#fff"/>
+          <stop offset=".18" stop-color="#eafff2" stop-opacity=".9"/>
+          <stop offset=".45" stop-color="#39ff88" stop-opacity=".25"/>
+          <stop offset="1" stop-color="#39ff88" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="halo">
+          <stop offset="0" stop-color="#39ff88" stop-opacity=".22"/>
+          <stop offset="1" stop-color="#39ff88" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="ray" x1="0" x2="1">
+          <stop offset="0" stop-color="#fff" stop-opacity=".8"/>
+          <stop offset="1" stop-color="#39ff88" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <!-- cube -->
+      <circle cx="120" cy="140" r="78" fill="url(#halo)"/>
+      <g fill="none" stroke="#39ff88" stroke-width="1.4" stroke-linejoin="round">
+        <path d="M80 118 L120 98 L160 118 L120 138 Z" fill="#39ff88" fill-opacity=".07"/>
+        <path d="M80 118 L80 168 L120 188 L120 138"/>
+        <path d="M160 118 L160 168 L120 188"/>
+        <path d="M80 168 L120 148 L160 168 M120 98 L120 148" stroke-opacity=".28"/>
+      </g>
+      <!-- the line, leaving the cube's surface and arcing into nothing -->
+      <path d="M160 128 Q 320 20 470 70" fill="none" stroke="#39ff88" stroke-width="1.4" stroke-opacity=".75"/>
+      <circle cx="160" cy="128" r="9" fill="url(#core)" opacity=".7"/>
+      <!-- where it ends: a little splash of energy, touching nothing -->
+      <g class="splash">
+        <circle cx="470" cy="70" r="34" fill="url(#core)"/>
+        <g transform="translate(470 70)">
+          <rect x="0" y="-.6" width="30" height="1.2" fill="url(#ray)"/>
+          <rect x="0" y="-.6" width="20" height="1.2" fill="url(#ray)" transform="rotate(45)"/>
+          <rect x="0" y="-.6" width="30" height="1.2" fill="url(#ray)" transform="rotate(90)"/>
+          <rect x="0" y="-.6" width="20" height="1.2" fill="url(#ray)" transform="rotate(135)"/>
+          <rect x="0" y="-.6" width="30" height="1.2" fill="url(#ray)" transform="rotate(180)"/>
+          <rect x="0" y="-.6" width="20" height="1.2" fill="url(#ray)" transform="rotate(225)"/>
+          <rect x="0" y="-.6" width="30" height="1.2" fill="url(#ray)" transform="rotate(270)"/>
+          <rect x="0" y="-.6" width="20" height="1.2" fill="url(#ray)" transform="rotate(315)"/>
+        </g>
+      </g>
+    </svg>
+    <div class="code">404</div>
+    <p class="say">This line leads nowhere.</p>
+    <p class="path" id="path"></p>
+    <nav>
+      <a id="home" href="/">Back to the multiverse</a>
+      <a href="https://archive.marsrobertson.com/">Dig through the archive</a>
+    </nav>
+  </main>
+  <script>
+    document.getElementById('path').textContent = location.pathname;
+    // On the github.io preview the site sits in a sub-folder.
+    if (location.hostname.endsWith('github.io')) document.getElementById('home').href = '/visualisation-of-projects/';
+  </script>
 </body>
 </html>
