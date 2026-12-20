@@ -147,11 +147,11 @@
       "standalone": true
     },
     {
-      "name": "Haiku Command-Line Poems",
+      "name": "Poem Rating",
       "cluster": "art",
       "status": "active",
-      "tagline": "Two-line closing poems from the terminal",
-      "url": "https://poems.planetarycouncil.org",
+      "tagline": "Two-line closing poems from the terminal, one per turn, rated",
+      "url": "https://poemrating.com",
       "tags": [
         "ai",
         "art"
@@ -286,11 +286,56 @@
       "standalone": true
     },
     {
+      "name": "Love Scale",
+      "cluster": "art",
+      "status": "active",
+      "tagline": "When an AI says \"I love it\": how much, and why not more? A 0–10 scale against sycophancy",
+      "url": "https://planetarycouncil.github.io/lovescale/",
+      "tags": [
+        "art",
+        "ai"
+      ],
+      "connects_to": [
+        "Sorry Scale"
+      ],
+      "standalone": true
+    },
+    {
+      "name": "Sorry Scale",
+      "cluster": "art",
+      "status": "active",
+      "tagline": "When an AI says sorry: for what, how big, and was it owed?",
+      "url": "https://planetarycouncil.github.io/sorryscale/",
+      "tags": [
+        "art",
+        "ai"
+      ],
+      "connects_to": [
+        "Love Scale"
+      ],
+      "standalone": true
+    },
+    {
+      "name": "Absurd Scale",
+      "cluster": "art",
+      "status": "active",
+      "tagline": "Absurdity and satire rated, and AI readings of them audited",
+      "url": "https://planetarycouncil.github.io/absurdscale/",
+      "tags": [
+        "art",
+        "ai"
+      ],
+      "connects_to": [
+        "Laughter Scale"
+      ],
+      "standalone": true
+    },
+    {
       "name": "Art Benchmark",
       "cluster": "art",
       "status": "active",
       "tagline": "A collection of the finest art, fresh from the source. Also a distribution network.",
-      "url": "https://github.com/PlanetaryCouncil/artbenchmark.org",
+      "url": "https://artbenchmark.org",
       "tags": [
         "ai",
         "art"
@@ -337,8 +382,8 @@
       "name": "Wordshaping",
       "cluster": "art",
       "status": "active",
-      "tagline": "",
-      "url": "https://wordsmithing.org",
+      "tagline": "A lexicon of words that should already exist",
+      "url": "https://wordshaping.org",
       "tags": [
         "art"
       ],
