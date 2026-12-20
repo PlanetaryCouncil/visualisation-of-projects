@@ -364,3 +364,12 @@ body.mode-list #list { padding: calc(48px + env(safe-area-inset-top)) 0 28px; }
   .pr-ripple, .pr-orbit { animation: none; }
   .pr-ripple-2 { display: none; }
 }
+
+/* Editor: wow mode has its own tools (move · size, status, sphere, cigar). */
+body.wow-on .editor [data-tool], body.wow-on .editor .ed-map-help, body.wow-on .editor .ed-text-help,
+body.wow-on .editor .ed-rel, body.wow-on .editor .ed-status { display: none !important; }
+body:not(.wow-on) .editor [data-wtool], body:not(.wow-on) .editor .ed-wow-help { display: none !important; }
+.ed-bar button[data-wtool].on { background: var(--neon); border-color: var(--neon); color: var(--bg); }
+.ed-wow-help .sw { font-weight: 400; }
+.ed-wow-help .sw::before { content: "●"; margin-right: 3px; }
+.sw-active { color: #39ff88; } .sw-back { color: #ffc857; } .sw-dead { color: #ff4d4d; } .sw-done { color: #b67bff; }

@@ -194,7 +194,7 @@ function showList(model) {
 }
 
 async function boot() {
-  const wowReady = import('./wow.js?v=61');
+  const wowReady = import('./wow.js?v=63');
   const sceneReady = import('./scene.js?v=61');
   const res = await fetch(SOURCE, { cache: 'no-cache' });
   if (!res.ok) throw new Error(`${SOURCE}: ${res.status}`);
@@ -204,7 +204,7 @@ async function boot() {
   let current = null;
   let token = 0;
   let stopView = () => {};
-  let bottomOn = false;
+  let bottomOn = true;            // the floor is part of the default view (B toggles it)
   let spinOn = false;
   let pointerOn = true;
   let hasPointer = false;

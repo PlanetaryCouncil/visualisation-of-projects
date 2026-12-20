@@ -7,18 +7,30 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { createPicker } from './hover.js?v=51';
 
+// Status = colour. The editor's status tool cycles through STATUS_CYCLE.
 const STATUS_COLOR = {
-  active: 0x39ff88,
+  active: 0x39ff88,          // green: alive, being worked on
+  'back-burner': 0xffc857,   // yellow: paused, will come back
+  discontinued: 0xff4d4d,    // red: stopped
+  finished: 0xb67bff,        // purple: done, complete
   'awaiting-deployment': 0xffc857,
-  done: 0x5ce1ff,
+  done: 0xb67bff,
   'for-sale': 0xff5c8a,
 };
+const STATUS_CYCLE = ['active', 'back-burner', 'discontinued', 'finished'];
+const DRAFT_KEY = 'projects-multiverse:draft-v3';
+const SIZE_MIN = 0.4, SIZE_MAX = 4;
+const BORDER_PX = 1.4;               // cube outline at size 1; bigger project, thicker outline
 const NEON = 0x39ff88;
 const LOVE = 0xff3b3b;
 const FLOOR_Y = -18;
-const HOME = { pos: new THREE.Vector3(10, 26, 112), target: new THREE.Vector3(0, 6, -8) };
+// Eye level with the map, the floor low in the frame (fitted to Mars's screenshot).
+const HOME = { pos: new THREE.Vector3(-11.3, 2.1, 75.4), target: new THREE.Vector3(-3, 6.1, 0) };
 
 const PLACED = {
   governance: { label: 'Governance', center: [0, 2, 0], radius: 18, tilt: [0.18, 0, 0] },
@@ -160,19 +172,24 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
       if (Array.isArray(xyz) && xyz.length === 3) n.pos = new THREE.Vector3(xyz[0], xyz[1], 0);
     }
   };
-  if (view?.nodes) pin(view.nodes);
-  else {
-    if (layoutUrl) {
-      try {
-        const r = await fetch(layoutUrl, { cache: 'no-cache' });
-        if (r.ok) pin(await r.json());
-      } catch { /* circle stays */ }
-    }
+  let saved = {}, draft = null;
+  if (layoutUrl) {
     try {
-      const draft = JSON.parse(localStorage.getItem('projects-multiverse:draft-v3') || 'null');
-      pin(draft?.layout);
-    } catch { /* private mode */ }
+      const r = await fetch(layoutUrl, { cache: 'no-cache' });
+      if (r.ok) saved = await r.json();
+    } catch { /* circle stays */ }
   }
+  try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch { /* private mode */ }
+  if (view?.nodes) pin(view.nodes);
+  else { pin(saved); pin(draft?.layout); }
+  // Sizes, statuses and groups always come from the saved file + your draft.
+  const sizeIn = (src, n) => Number(src?.[n.name]?.size);
+  for (const n of model.nodes) {
+    n.k = THREE.MathUtils.clamp(sizeIn(draft?.layout, n) || sizeIn(saved, n) || 1, SIZE_MIN, SIZE_MAX);
+    n.status0 = n.status || 'active';
+    n.status = draft?.status?.[n.name] || n.status0;
+  }
+  const groupsIn = Array.isArray(draft?.groups) ? draft.groups : Array.isArray(saved._groups) ? saved._groups : [];
   model.links = [];
   for (const c of clusters) {
     const members = model.nodes.filter((n) => (n.cluster || 'rooms') === c.id && n.pos);
@@ -235,9 +252,18 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     ripples.push(m);
   }
 
+  // Fat lines: the outline width is in pixels, so it can grow with the project.
+  const fatMats = new Set();
+  const fat = (opts) => {
+    const m = new LineMaterial({ transparent: true, ...opts });
+    m.resolution.set(innerWidth, innerHeight);
+    fatMats.add(m);
+    return m;
+  };
+  const colorOf = (n) => new THREE.Color(STATUS_COLOR[n.status] ?? NEON);
   const pickables = [];
   for (const n of model.nodes) {
-    const color = new THREE.Color(n.isCore ? NEON : STATUS_COLOR[n.status] || NEON);
+    const color = colorOf(n);
     const size = 2.6;
     n.size = size;
     const g = new THREE.Group();
@@ -252,15 +278,18 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     }));
     face.userData.node = n;
     pickables.push(face);
-    const edges = new THREE.LineSegments(
-      new THREE.EdgesGeometry(geo),
-      new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.95 }),
+    const edges = new LineSegments2(
+      new LineSegmentsGeometry().fromEdgesGeometry(new THREE.EdgesGeometry(geo)),
+      fat({ color, opacity: 0.95, linewidth: BORDER_PX * n.k }),
     );
+    n.tint = [face.material, edges.material];
+    n.edgeMat = edges.material;
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({
       map: glow, color, transparent: true, opacity: 0.28,
       blending: THREE.AdditiveBlending, depthWrite: false,
     }));
     halo.scale.setScalar(size * 2.2);
+    n.tint.push(halo.material);
     g.add(face, edges, halo);
     const mats = [
       { m: face.material, base: 0.07 },
@@ -350,8 +379,10 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     return true;
   }
   on(document.getElementById('stage'), 'wheel', (ev) => {
+    if (ev.target.closest?.('#editor')) return;          // let the export box scroll
     ev.preventDefault();
     ev.stopPropagation();
+    if (!editor.hidden && resizeAt(ev)) return;
     queueZoom(ev);
     lastInteraction = performance.now();
   }, { passive: false, capture: true });
@@ -413,6 +444,17 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
   if (statusText) statusText.textContent = `${model.nodes.length} PROJECTS`;
   if (statusBar) requestAnimationFrame(() => { statusBar.style.width = '100%'; });
 
+  // A status change recolours the project, its label and its index entry.
+  function applyStatus(n) {
+    const c = colorOf(n);
+    for (const m of n.tint) m.color.copy(c);
+    const css = n.status === 'active' || !STATUS_COLOR[n.status] ? '' : `#${c.getHexString()}`;
+    labelFor.get(n).style.color = css;
+    const btn = indexBtn.get(n);
+    if (btn) btn.style.color = css;
+  }
+  model.nodes.forEach(applyStatus);
+
   const matches = (n) => !activeTag || (n.tags || []).includes(activeTag);
   function paint() {
     const focus = hovered || selected;
@@ -420,7 +462,8 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
       const on = matches(n) && (!focus || n === focus || model.links.some((l) => (l.a === n && l.b === focus) || (l.b === n && l.a === focus)));
       const v = on ? 1 : 0.12;
       for (const { m, base } of n.mats) m.opacity = base * v;
-      n.obj.scale.setScalar(n === focus ? 1.12 : 1);
+      n.obj.scale.setScalar(n.k * (n === focus ? 1.12 : 1));
+      n.edgeMat.linewidth = BORDER_PX * n.k * (n === focus ? 1.25 : 1);
       const lab = labelFor.get(n);
       lab.classList.toggle('hot', n === focus);
       lab.classList.toggle('dim', !on);
@@ -490,7 +533,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
       const pt = toScreen(n.pos);
       if (pt.ok) {
         camRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
-        const edge = toScreen(above.copy(n.pos).addScaledVector(camRight, n.size * 0.65));
+        const edge = toScreen(above.copy(n.pos).addScaledVector(camRight, n.size * n.k * 0.65));
         const halfW = edge.ok ? Math.max(20, Math.abs(edge.x - pt.x)) : 26;
         const fr = !filtersEl.hidden && filtersEl.children.length ? filtersEl.getBoundingClientRect() : null;
         y = THREE.MathUtils.clamp(pt.y - ph / 2, topSafe, Math.max(topSafe, innerHeight - ph - bottomSafe));
@@ -510,6 +553,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
   function fillPanel(n) {
     shown = n;
     panel.querySelector('.panel-status').textContent = n.isCore ? 'global governance' : statusLabel(n.status);
+    panel.querySelector('.panel-kicker').style.color = n.status === 'active' ? '' : `#${colorOf(n).getHexString()}`;
     panel.querySelector('.panel-name').textContent = n.name;
     panel.querySelector('.panel-tagline').textContent = n.tagline || '';
     const visit = panel.querySelector('.panel-visit');
@@ -581,6 +625,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     if (n) {
       clearTimeout(holdTimer);
       holdTimer = 0;
+      if (!document.getElementById('editor').hidden) return;   // editing: keep the view clear
       reveal(n, source);
       return;
     }
@@ -661,7 +706,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     if (click) {
       const n = pick(ev);
       if (n) select(n);
-      else deselect();
+      else if (!editClick(ev)) deselect();
     }
     refreshHover();
   });
@@ -673,23 +718,170 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     pointer = null;
     if (hovered) noteHover(null);
   });
+  /* ---------- editor (E): move · size, status, sphere and cigar groups ----------
+     move · size  drag a project; scroll over it to resize (outline thickens)
+     status       click a project: active -> back burner -> discontinued -> finished
+     sphere/cigar click projects to gather them into one shape; click empty
+                  space to finish. Click a shape to pick it again (with the other
+                  tool: change its shape). Backspace removes the picked shape.
+     A shape fits itself around its projects, so it follows them. */
   const editor = document.getElementById('editor');
   const editorText = editor.querySelector('.ed-json');
-  const DRAFT_KEY = 'projects-multiverse:draft-v3';
   let drag = null;
+  let wtool = 'move';
   const plane = new THREE.Plane();
   const hitPoint = new THREE.Vector3();
   const round = (v) => Math.round(v * 1000) / 1000;
+  const byName = new Map(model.nodes.map((n) => [n.name, n]));
+
+  /* shells: the group shapes */
+  const SHELL = 0x9fffc8;
+  const shells = [];
+  const shellPicks = [];
+  let curShell = null;
+  const Y_AXIS = new THREE.Vector3(0, 1, 0);
+  const seg = new THREE.Vector3(), rel = new THREE.Vector3(), mid = new THREE.Vector3();
+  const reach = (n) => n.size * n.k * 0.9 + 1.4;        // a project's radius plus breathing room
+  const distToSegment = (p, a, b) => {
+    seg.subVectors(b, a);
+    const len2 = seg.lengthSq();
+    const t = len2 ? THREE.MathUtils.clamp(rel.subVectors(p, a).dot(seg) / len2, 0, 1) : 0;
+    return mid.copy(a).addScaledVector(seg, t).distanceTo(p);
+  };
+  // Rings around the axis and a few meridians: reads as a sphere / cigar
+  // without the noise of a full wireframe.
+  function outline(R, L) {
+    const rho = (y) => (Math.abs(y) <= L / 2 ? R : Math.sqrt(Math.max(0, R * R - (Math.abs(y) - L / 2) ** 2)));
+    const top = L / 2 + R;
+    const v = [];
+    const ringYs = [];
+    for (let i = 1; i < 6; i++) ringYs.push(-top + (2 * top * i) / 6);
+    for (const y of ringYs) {
+      const r = rho(y);
+      for (let i = 0; i < 48; i++) {
+        const a0 = (i / 48) * Math.PI * 2, a1 = ((i + 1) / 48) * Math.PI * 2;
+        v.push(Math.cos(a0) * r, y, Math.sin(a0) * r, Math.cos(a1) * r, y, Math.sin(a1) * r);
+      }
+    }
+    for (let m = 0; m < 6; m++) {
+      const ph = (m / 6) * Math.PI;
+      for (let i = 0; i < 40; i++) {
+        const y0 = -top + (2 * top * i) / 40, y1 = -top + (2 * top * (i + 1)) / 40;
+        for (const sgn of [1, -1]) {
+          v.push(sgn * Math.cos(ph) * rho(y0), y0, sgn * Math.sin(ph) * rho(y0),
+            sgn * Math.cos(ph) * rho(y1), y1, sgn * Math.sin(ph) * rho(y1));
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    return g;
+  }
+  function dropShellObj(s) {
+    if (!s.obj) return;
+    scene.remove(s.obj);
+    s.obj.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+    shellPicks.splice(shellPicks.indexOf(s.fill), 1);
+    s.obj = null;
+  }
+  function fitShell(s) {
+    dropShellObj(s);
+    const M = s.members;
+    let A = M[0].pos, B = M[0].pos, R = 0;
+    if (s.shape === 'cigar') {
+      let far = -1;                                   // the axis joins the two projects furthest apart
+      for (let i = 0; i < M.length; i++) for (let j = i + 1; j < M.length; j++) {
+        const d = M[i].pos.distanceToSquared(M[j].pos);
+        if (d > far) { far = d; A = M[i].pos; B = M[j].pos; }
+      }
+      for (const n of M) R = Math.max(R, distToSegment(n.pos, A, B) + reach(n));
+    } else {
+      const box = new THREE.Box3();
+      for (const n of M) box.expandByPoint(n.pos);
+      const c = box.getCenter(new THREE.Vector3());
+      A = B = c;
+      for (const n of M) R = Math.max(R, n.pos.distanceTo(c) + reach(n));
+    }
+    const L = A.distanceTo(B);
+    const g = new THREE.Group();
+    g.position.copy(A).add(B).multiplyScalar(0.5);
+    if (L > 1e-6) g.quaternion.setFromUnitVectors(Y_AXIS, seg.subVectors(B, A).normalize());
+    const fill = new THREE.Mesh(
+      L > 1e-6 ? new THREE.CapsuleGeometry(R, L, 8, 32) : new THREE.SphereGeometry(R, 32, 16),
+      new THREE.MeshBasicMaterial({ color: SHELL, transparent: true, opacity: 0.03, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
+    );
+    fill.userData.shell = s;
+    const wire = new THREE.LineSegments(outline(R, L), new THREE.LineBasicMaterial({ color: SHELL, transparent: true, opacity: 0.2, depthWrite: false }));
+    g.add(fill, wire);
+    Object.assign(s, { obj: g, fill, wire, R, L });
+    shellPicks.push(fill);
+    scene.add(g);
+    lookShell(s);
+  }
+  function lookShell(s) {
+    if (!s.obj) return;
+    const on = s === curShell;
+    s.fill.material.opacity = on ? 0.07 : 0.03;
+    s.wire.material.opacity = on ? 0.6 : 0.2;
+  }
+  function setCur(s) {
+    const was = curShell;
+    curShell = s;
+    if (was) lookShell(was);
+    if (s) lookShell(s);
+  }
+  function removeShell(s) {
+    dropShellObj(s);
+    shells.splice(shells.indexOf(s), 1);
+    if (curShell === s) curShell = null;
+  }
+  const refitAround = (n) => { for (const s of shells) if (s.members.includes(n)) fitShell(s); };
+  function loadShells(list) {
+    for (const s of [...shells]) removeShell(s);
+    for (const g of list || []) {
+      const members = (g.members || []).map((nm) => byName.get(nm)).filter(Boolean);
+      if (!members.length) continue;
+      const s = { shape: g.shape === 'cigar' ? 'cigar' : 'sphere', members };
+      shells.push(s);
+      fitShell(s);
+    }
+  }
+  scene.updateMatrixWorld();
+  loadShells(groupsIn);
+  const shellUnder = (ev) => {
+    aim(ev);
+    return ray.intersectObjects(shellPicks, false)[0]?.object.userData.shell || null;
+  };
+  function toggleMember(n) {
+    if (!curShell) {
+      const s = { shape: wtool, members: [n] };
+      shells.push(s);
+      fitShell(s);
+      setCur(s);
+      return;
+    }
+    const i = curShell.members.indexOf(n);
+    if (i >= 0) curShell.members.splice(i, 1); else curShell.members.push(n);
+    if (!curShell.members.length) removeShell(curShell); else fitShell(curShell);
+  }
+
+  /* draft, export, undo */
   const snapshot = () => ({
-    layout: Object.fromEntries(model.nodes.map((n) => [n.name, { pos: n.pos.toArray().map(round), size: 1 }])),
-    lines: [],
-    standalone: [],
+    layout: Object.fromEntries(model.nodes.map((n) => [n.name, { pos: n.pos.toArray().map(round), size: Math.round(n.k * 100) / 100 }])),
+    status: Object.fromEntries(model.nodes.filter((n) => n.status !== n.status0).map((n) => [n.name, n.status])),
+    groups: shells.map((s) => ({ shape: s.shape, members: s.members.map((n) => n.name) })),
   });
   const exportText = () => {
-    const rows = Object.entries(snapshot().layout).map(([k, v]) => `    ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n');
-    return `{\n  "layout": {\n${rows}\n  },\n  "part_of": {},\n  "connects_to": {},\n  "standalone": []\n}`;
+    const snap = snapshot();
+    const rows = (o) => Object.entries(o).map(([k, v]) => `    ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n');
+    return `{\n  "layout": {\n${rows(snap.layout)}\n  },\n  "status": {\n${rows(snap.status)}\n  },\n  "groups": [\n${snap.groups.map((g) => `    ${JSON.stringify(g)}`).join(',\n')}\n  ]\n}`;
   };
-  const showEditor = () => { editor.hidden = false; editorText.value = exportText(); };
+  const showEditor = () => {
+    editor.hidden = false;
+    if (!selected) { clearTimeout(holdTimer); holdTimer = 0; panel.hidden = true; panel.classList.remove('is-on', 'is-fading'); }
+    editorText.hidden = false;
+    editorText.value = exportText();
+  };
   const saveDraft = () => {
     try { localStorage.setItem(DRAFT_KEY, JSON.stringify(snapshot())); } catch { /* private mode */ }
     if (!editor.hidden) editorText.value = exportText();
@@ -707,20 +899,49 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     const snap = JSON.parse(raw);
     for (const n of model.nodes) {
       const row = snap.layout?.[n.name];
-      if (!row || !Array.isArray(row.pos)) continue;
-      n.pos.set(row.pos[0], row.pos[1], row.pos[2]);
+      if (row && Array.isArray(row.pos)) n.pos.set(row.pos[0], row.pos[1], row.pos[2]);
+      if (row?.size) n.k = row.size;
+      n.status = snap.status?.[n.name] || n.status0;
+      applyStatus(n);
     }
+    scene.updateMatrixWorld();
+    loadShells(snap.groups);
+    curShell = null;
+    paint();
     saveDraft();
-  };
+  }
   const aim = (ev) => {
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
   };
+
+  /* tools */
+  const wtoolButtons = [...editor.querySelectorAll('[data-wtool]')];
+  const setWtool = (t) => {
+    wtool = t;
+    for (const b of wtoolButtons) b.classList.toggle('on', b.dataset.wtool === t);
+    setCur(null);
+  };
+  for (const b of wtoolButtons) on(b, 'click', () => setWtool(b.dataset.wtool));
+  setWtool('move');
+
   function beginEdit(n, ev) {
     if (ev.shiftKey || editor.hidden || ev.button !== 0) return false;
     ev.preventDefault();
     remember();
+    if (wtool === 'status') {
+      n.status = STATUS_CYCLE[(STATUS_CYCLE.indexOf(n.status) + 1) % STATUS_CYCLE.length];
+      applyStatus(n);
+      if (shown === n) fillPanel(n);
+      saveDraft();
+      return true;
+    }
+    if (wtool === 'sphere' || wtool === 'cigar') {
+      toggleMember(n);
+      saveDraft();
+      return true;
+    }
     controls.enabled = false;
     plane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), n.pos);
     aim(ev);
@@ -728,11 +949,45 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     drag = { n, offset: hit ? n.pos.clone().sub(hit) : new THREE.Vector3() };
     return true;
   }
+  // Click on empty space while editing: pick a shape under the pointer (the
+  // sphere / cigar tool also turns it into that shape), or finish the current one.
+  function editClick(ev) {
+    if (editor.hidden) return false;
+    const s = shellUnder(ev);
+    if (s && (wtool === 'sphere' || wtool === 'cigar') && s.shape !== wtool) {
+      remember();
+      s.shape = wtool;
+      fitShell(s);
+      saveDraft();
+    }
+    setCur(s);
+    return !!s;
+  }
+  // Scroll over a project while editing: resize it. Keeps the same project
+  // while the wheel keeps turning, even after it grows out from under the pointer.
+  let wheelTarget = null, wheelAt = 0, wheelSave = 0;
+  function resizeAt(ev) {
+    const now = performance.now();
+    const n = (now - wheelAt < 400 && wheelTarget) || pick(ev);
+    if (!n) return false;
+    if (n !== wheelTarget || now - wheelAt >= 400) remember();
+    wheelTarget = n;
+    wheelAt = now;
+    n.k = THREE.MathUtils.clamp(n.k * (ev.deltaY < 0 ? 1.08 : 1 / 1.08), SIZE_MIN, SIZE_MAX);
+    scene.updateMatrixWorld();
+    paint();
+    refitAround(n);
+    clearTimeout(wheelSave);
+    wheelSave = setTimeout(saveDraft, 250);
+    return true;
+  }
+
   on(window, 'pointermove', (ev) => {
     if (!drag) return;
     aim(ev);
     if (!ray.ray.intersectPlane(plane, hitPoint)) return;
     drag.n.pos.copy(hitPoint).add(drag.offset);
+    refitAround(drag.n);
   });
   on(window, 'pointerup', () => {
     if (!drag) return;
@@ -749,7 +1004,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
     location.reload();
   });
-  on(editor.querySelector('.ed-close'), 'click', () => { editor.hidden = true; });
+  on(editor.querySelector('.ed-close'), 'click', () => { editor.hidden = true; setCur(null); });
   on(window, 'keydown', (e) => {
     if (e.target.closest?.('textarea, input')) return;
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
@@ -757,11 +1012,19 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
       undo();
       return;
     }
+    if ((e.key === 'Backspace' || e.key === 'Delete') && curShell && !editor.hidden) {
+      e.preventDefault();
+      remember();
+      removeShell(curShell);
+      saveDraft();
+      return;
+    }
     if (e.key === 'e' || e.key === 'E') {
-      if (editor.hidden) showEditor(); else editor.hidden = true;
+      if (editor.hidden) showEditor(); else { editor.hidden = true; setCur(null); }
       return;
     }
     if (e.key === 'Escape') {
+      if (curShell) { setCur(null); return; }
       if (!editor.hidden) { editor.hidden = true; return; }
       deselect();
       flyHome(0.7);
@@ -772,7 +1035,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     for (const n of model.nodes) {
       const el = labelFor.get(n);
       above.copy(n.pos);
-      above.y += n.size * 0.5;
+      above.y += n.size * 0.5 * n.obj.scale.y;
       const tip = toScreen(above);
       if (!tip.ok) { el.style.visibility = 'hidden'; continue; }
       el.style.visibility = '';
@@ -816,7 +1079,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
       const live = !reduced && !document.hidden ? 1 : 0;
       const floorY = FLOOR_Y + 0.08;
       for (const r of ripples) {
-        const p = (t * 0.085 * live + r.userData.phase) % 1;
+        const p = (t * 0.04 * live + r.userData.phase) % 1;     // slow, calm ripples
         r.position.set(core.pos.x, floorY, core.pos.z);
         r.scale.setScalar(0.4 + Math.pow(p, 1.7) * 380);
         r.material.opacity = (1 - p) * (1 - p) * 0.55;
@@ -836,6 +1099,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     renderer.setSize(innerWidth, innerHeight);
     composer.setSize(innerWidth, innerHeight);
     bloom.setSize(innerWidth, innerHeight);
+    for (const m of fatMats) m.resolution.set(innerWidth, innerHeight);
   });
 
   paint();

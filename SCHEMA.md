@@ -27,7 +27,7 @@ The map reads one JSON document. The dashboard is the source of truth; this repo
 | `name` | yes | Label, and the key that `part_of` / `connects_to` refer to. Must be unique. |
 | `tagline` | yes | The one line shown when a project is opened. |
 | `url` | no | The "Enter" button (hidden when empty). A leading `/` is prefixed with `?base=`. |
-| `status` | yes | Shown as text in the panel. All projects are drawn in one colour. |
+| `status` | yes | `active` (green), `back-burner` (yellow), `discontinued` (red) or `finished` (purple). Colours the project in wow mode; shown as text in the panel. |
 | `cluster` | no | Projects with the same cluster are pulled together when auto-placed. Not drawn. Current clusters: `governance`, `art`, `mars`. |
 | `tags` | no | Shared tags pull projects slightly together. |
 | `part_of` | no | Parent projects ("this is part of that"). Drawn as a single line. |
@@ -48,3 +48,18 @@ A new project needs nothing more than an entry in `projects`; the layout places 
 ```
 
 The in-page editor (press `E`) exports `layout`, `part_of`, `connects_to` and `standalone` together. `layout` goes into `data/layout.json`; the rest go into the project data (and the dashboard).
+
+### Wow mode: sizes, statuses and group shapes
+
+The wow editor (press **E**) exports:
+
+```json
+{
+  "layout": { "Name": { "pos": [x, y, z], "size": 1.4 } },
+  "status": { "Name": "back-burner" },
+  "groups": [ { "shape": "sphere", "members": ["A", "B"] }, { "shape": "cigar", "members": ["C", "D", "E"] } ]
+}
+```
+
+`layout` goes into `data/layout.json`. `status` changes go into `projects.json` (and the dashboard).
+`groups` go into `data/layout.json` under the key `"_groups"`. A shape fits itself around its members.
