@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Not here</title>
+  <script>
+    // On marsrobertson.com, any page this site doesn't have belongs to the old
+    // site, which now lives at legacy.marsrobertson.com. Old links keep working:
+    //   /random.html      -> legacy.marsrobertson.com/random.html
+    //   /legacy[/...]     -> legacy.marsrobertson.com/[...]
+    (function () {
+      var host = location.hostname.replace(/^www\./, '');
+      if (host !== 'marsrobertson.com') return;
+      var path = location.pathname.replace(/^\/legacy(\/|$)/, '/');
+      location.replace('https://legacy.marsrobertson.com' + path + location.search + location.hash);
+    })();
+  </script>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #020805; color: #9fdcb4;
+      font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .08em; }
+    a { color: #39ff88; }
+  </style>
+</head>
+<body>
+  <p>Nothing here. <a href="/">Back to the map</a></p>
+</body>
+</html>
