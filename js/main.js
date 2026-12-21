@@ -4,7 +4,7 @@
 //   ?src=<url>      read projects from another URL (default: data/projects.json)
 //   ?base=<url>     prefix for project urls that start with "/" (e.g. /basex)
 //   ?view=work|wow|list   multiverse, the slow wow open, or the list
-//                         (default: list on phones, multiverse on wider screens)
+//                         (default: list on phones, wow on wider screens)
 //                         ?view=3d is the old name for work
 //   ?layout=<url>   saved 3D positions and sizes (default: data/layout.json)
 
@@ -385,7 +385,7 @@ async function boot() {
     enter(MODES.includes(next) ? next : current, { push: false });
   });
 
-  const mode = MODES.includes(asked) ? asked : (phone ? 'list' : 'work');
+  const mode = MODES.includes(asked) ? asked : (phone ? 'list' : 'wow');   // wow is the front door
   await enter(mode);
 }
 
