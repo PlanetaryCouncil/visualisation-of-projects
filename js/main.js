@@ -78,11 +78,15 @@ function renderList(model) {
 }
 
 const MODES = ['work', 'wow', 'list'];
+// The front door: wow on wider screens, the list on phones. The default view
+// keeps a clean address (marsrobertson.com); other views add ?view=...
+const DEFAULT_MODE = matchMedia('(max-width: 820px)').matches ? 'list' : 'wow';
 
 function modeHref(view) {
   const q = new URLSearchParams(params);
-  q.set('view', view);
-  return `?${q}`;
+  if (view === DEFAULT_MODE) q.delete('view'); else q.set('view', view);
+  const s = q.toString();
+  return s ? `?${s}` : location.pathname;
 }
 
 function markMode(mode) {
@@ -111,7 +115,7 @@ function toggleKeys() {
 function writeUrl(mode, push) {
   const url = modeHref(mode);
   const state = { view: mode };
-  if (location.search === url) {
+  if (location.search === url || (!location.search && url === location.pathname)) {
     history.replaceState(state, '', url + location.hash);
     return;
   }
@@ -194,13 +198,12 @@ function showList(model) {
 }
 
 async function boot() {
-  const wowReady = import('./wow.js?v=63');
+  const wowReady = import('./wow.js?v=65');
   const sceneReady = import('./scene.js?v=61');
   const res = await fetch(SOURCE, { cache: 'no-cache' });
   if (!res.ok) throw new Error(`${SOURCE}: ${res.status}`);
   const model = buildModel(await res.json());
   const asked = params.get('view') === '3d' ? 'work' : params.get('view');
-  const phone = matchMedia('(max-width: 820px)').matches;
   let current = null;
   let token = 0;
   let stopView = () => {};
@@ -382,10 +385,10 @@ async function boot() {
   addEventListener('popstate', () => {
     const askedNow = new URLSearchParams(location.search).get('view');
     const next = askedNow === '3d' ? 'work' : askedNow;
-    enter(MODES.includes(next) ? next : current, { push: false });
+    enter(MODES.includes(next) ? next : DEFAULT_MODE, { push: false });
   });
 
-  const mode = MODES.includes(asked) ? asked : (phone ? 'list' : 'wow');   // wow is the front door
+  const mode = MODES.includes(asked) ? asked : DEFAULT_MODE;
   await enter(mode);
 }
 

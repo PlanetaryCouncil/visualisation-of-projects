@@ -53,7 +53,7 @@ button { font: inherit; color: inherit; }
 .manifesto-left { left: 30px; text-align: left; }
 .manifesto-right { right: 30px; text-align: right; }
 .filters {
-  position: absolute; z-index: 5; right: 30px; top: 60px; bottom: 140px;
+  position: absolute; z-index: 5; right: 30px; top: 60px; max-height: calc(100% - 200px);   /* only as tall as its tags: no invisible box over the map */
   display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
   overflow-y: auto; pointer-events: auto; scrollbar-width: thin;
 }
@@ -368,8 +368,9 @@ body.mode-list #list { padding: calc(48px + env(safe-area-inset-top)) 0 28px; }
 /* Editor: wow mode has its own tools (move · size, status, sphere, cigar). */
 body.wow-on .editor [data-tool], body.wow-on .editor .ed-map-help, body.wow-on .editor .ed-text-help,
 body.wow-on .editor .ed-rel, body.wow-on .editor .ed-status { display: none !important; }
-body:not(.wow-on) .editor [data-wtool], body:not(.wow-on) .editor .ed-wow-help { display: none !important; }
+body:not(.wow-on) .editor [data-wtool], body:not(.wow-on) .editor .ed-wow-help, body:not(.wow-on) .editor .ed-wow-sel { display: none !important; }
 .ed-bar button[data-wtool].on { background: var(--neon); border-color: var(--neon); color: var(--bg); }
 .ed-wow-help .sw { font-weight: 400; }
 .ed-wow-help .sw::before { content: "●"; margin-right: 3px; }
 .sw-active { color: #39ff88; } .sw-back { color: #ffc857; } .sw-dead { color: #ff4d4d; } .sw-done { color: #b67bff; }
+.ed-wow-sel { color: #9fffc8; }

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=63">
+  <link rel="stylesheet" href="css/style.css?v=65">
   <script type="importmap">
   {
     "imports": {
@@ -96,15 +96,16 @@
         <button type="button" data-tool="shape" title="Click a project: cube or pyramid (standalone, self-sufficient).">cube / pyramid</button>
         <button type="button" data-wtool="move" title="Drag a project to move it. Scroll over it to resize: the outline thickens with it.">move · size</button>
         <button type="button" data-wtool="status" title="Click a project to change its status: active, back burner, discontinued, finished.">status</button>
-        <button type="button" data-wtool="sphere" title="Click projects to gather them in a sphere. Click empty space to finish.">sphere</button>
-        <button type="button" data-wtool="cigar" title="Click projects to gather them in a cigar. Click empty space to finish.">cigar</button>
+        <button type="button" data-wtool="sphere" title="Drag on the map to draw a sphere (a click makes a default one).">sphere</button>
+        <button type="button" data-wtool="cigar" title="Drag on the map from one end to the other to draw a cigar.">cigar</button>
         <span></span>
         <button class="ed-copy" type="button">copy</button>
         <button class="ed-discard" type="button">discard</button>
         <button class="ed-close" type="button" aria-label="Hide editor (E)">×</button>
       </div>
       <p class="ed-help ed-map-help">Drag projects · scroll over one to resize · click a line + Backspace removes it · pyramid = standalone · copy and paste into the editor</p>
-      <p class="ed-help ed-wow-help">Scroll over a project to resize · status: <b class="sw sw-active">active</b> <b class="sw sw-back">back burner</b> <b class="sw sw-dead">discontinued</b> <b class="sw sw-done">finished</b> · sphere / cigar: click projects, click empty space to finish, click a shape + Backspace to remove · Ctrl+Z undo · copy and paste to Claude</p>
+      <p class="ed-help ed-wow-help">Projects: drag, scroll to resize · status: <b class="sw sw-active">active</b> <b class="sw sw-back">back burner</b> <b class="sw sw-dead">discontinued</b> <b class="sw sw-done">finished</b> · sphere / cigar: drag on the map to draw one · shapes: drag to move (projects inside come along, Shift = shape only), click to pick, then scroll = size, Alt+scroll = length, Shift+scroll or [ ] = rotate, Backspace = remove · Ctrl+Z undo · copy and paste to Claude</p>
+      <p class="ed-help ed-wow-sel" hidden></p>
       <p class="ed-help ed-text-help" hidden>One block per project · short names are fine · the other side is filled in for you when you leave the box (or Ctrl+Enter) · delete either side to remove a line</p>
       <p class="ed-status" hidden></p>
       <textarea class="ed-json" spellcheck="false" readonly></textarea>
@@ -118,6 +119,6 @@
   </div>
 
   <noscript><p style="color:#7f7;padding:2rem;font-family:monospace">This map needs JavaScript.</p></noscript>
-  <script type="module" src="js/main.js?v=64"></script>
+  <script type="module" src="js/main.js?v=65"></script>
 </body>
 </html>

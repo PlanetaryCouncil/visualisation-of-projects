@@ -382,7 +382,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     if (ev.target.closest?.('#editor')) return;          // let the export box scroll
     ev.preventDefault();
     ev.stopPropagation();
-    if (!editor.hidden && resizeAt(ev)) return;
+    if (!editor.hidden && wheelEdit(ev)) return;
     queueZoom(ev);
     lastInteraction = performance.now();
   }, { passive: false, capture: true });
@@ -696,7 +696,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     lastInteraction = performance.now();
     pointer = { x: ev.clientX, y: ev.clientY };
     const n = editor.hidden ? null : pick(ev);
-    if (n && beginEdit(n, ev)) { ev.stopPropagation(); down = null; return; }
+    if (n ? beginEdit(n, ev) : beginShellEdit(ev)) { ev.stopPropagation(); down = null; return; }
     down = { x: ev.clientX, y: ev.clientY };
   }, { capture: true });
   on(renderer.domElement, 'pointerup', (ev) => {
@@ -718,18 +718,22 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     pointer = null;
     if (hovered) noteHover(null);
   });
-  /* ---------- editor (E): move · size, status, sphere and cigar groups ----------
-     move · size  drag a project; scroll over it to resize (outline thickens)
-     status       click a project: active -> back burner -> discontinued -> finished
-     sphere/cigar click projects to gather them into one shape; click empty
-                  space to finish. Click a shape to pick it again (with the other
-                  tool: change its shape). Backspace removes the picked shape.
-     A shape fits itself around its projects, so it follows them. */
+  /* ---------- editor (E): move · size, status, sphere, cigar ----------
+     Projects   drag to move; scroll over one to resize (outline thickens).
+     status     click a project: active -> back burner -> discontinued -> finished.
+     sphere /   press on the map and drag to draw one (sphere: drag out the radius;
+     cigar      cigar: drag from one end to the other). A click makes a default one.
+     Shapes     drag to move (the projects inside come along; Shift: the shape only).
+                Click one to pick it, then over it: scroll = size, Alt+scroll =
+                length, Shift+scroll or [ ] = rotate, Backspace = remove.
+     A project belongs to a shape when its centre is inside it. */
   const editor = document.getElementById('editor');
   const editorText = editor.querySelector('.ed-json');
+  const selInfo = editor.querySelector('.ed-wow-sel');
   let drag = null;
   let wtool = 'move';
   const plane = new THREE.Plane();
+  const MAP = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);    // the map lies flat at z = 0
   const hitPoint = new THREE.Vector3();
   const round = (v) => Math.round(v * 1000) / 1000;
   const byName = new Map(model.nodes.map((n) => [n.name, n]));
@@ -739,27 +743,60 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
   const shells = [];
   const shellPicks = [];
   let curShell = null;
-  const Y_AXIS = new THREE.Vector3(0, 1, 0);
-  const seg = new THREE.Vector3(), rel = new THREE.Vector3(), mid = new THREE.Vector3();
-  const reach = (n) => n.size * n.k * 0.9 + 1.4;        // a project's radius plus breathing room
+  const Z_AXIS = new THREE.Vector3(0, 0, 1);
+  const seg = new THREE.Vector3(), rel = new THREE.Vector3(), mid = new THREE.Vector3(), loc = new THREE.Vector3();
+  const lengthOf = (s) => (s.shape === 'cigar' ? s.L : 0);
+  const makeShell = (o) => ({
+    shape: o.shape === 'cigar' ? 'cigar' : 'sphere',
+    center: new THREE.Vector3().fromArray(o.center || [0, 0, 0]),
+    R: Math.max(0.5, Number(o.radius) || 6),
+    L: Math.max(0, Number(o.length ?? (o.shape === 'cigar' ? 12 : 0)) || 0),
+    angle: Number(o.angle) || 0,
+  });
   const distToSegment = (p, a, b) => {
     seg.subVectors(b, a);
     const len2 = seg.lengthSq();
     const t = len2 ? THREE.MathUtils.clamp(rel.subVectors(p, a).dot(seg) / len2, 0, 1) : 0;
     return mid.copy(a).addScaledVector(seg, t).distanceTo(p);
   };
+  // Is a point inside the shape? Local frame: the cigar's axis is local y.
+  function contains(s, p) {
+    loc.subVectors(p, s.center).applyAxisAngle(Z_AXIS, -s.angle);
+    const L = lengthOf(s);
+    const y = THREE.MathUtils.clamp(loc.y, -L / 2, L / 2);
+    return Math.hypot(loc.x, loc.y - y, loc.z) <= s.R;
+  }
+  const membersOf = (s) => model.nodes.filter((n) => contains(s, n.pos));
+  // Drafts from the first version stored members only: wrap a shape around them once.
+  function fromMembers(g) {
+    const M = (g.members || []).map((nm) => byName.get(nm)).filter(Boolean);
+    if (!M.length) return null;
+    const reach = (n) => n.size * n.k * 0.9 + 1.4;
+    let A = M[0].pos, B = M[0].pos, R = 0;
+    if (g.shape === 'cigar' && M.length > 1) {
+      let far = -1;
+      for (let i = 0; i < M.length; i++) for (let j = i + 1; j < M.length; j++) {
+        const d = M[i].pos.distanceToSquared(M[j].pos);
+        if (d > far) { far = d; A = M[i].pos; B = M[j].pos; }
+      }
+      for (const n of M) R = Math.max(R, distToSegment(n.pos, A, B) + reach(n));
+      return makeShell({ shape: 'cigar', center: A.clone().add(B).multiplyScalar(0.5).toArray(), radius: R,
+        length: A.distanceTo(B), angle: Math.atan2(-(B.x - A.x), B.y - A.y) });
+    }
+    const c = new THREE.Box3().setFromPoints(M.map((n) => n.pos)).getCenter(new THREE.Vector3());
+    for (const n of M) R = Math.max(R, n.pos.distanceTo(c) + reach(n));
+    return makeShell({ shape: 'sphere', center: c.toArray(), radius: R });
+  }
   // Rings around the axis and a few meridians: reads as a sphere / cigar
   // without the noise of a full wireframe.
   function outline(R, L) {
     const rho = (y) => (Math.abs(y) <= L / 2 ? R : Math.sqrt(Math.max(0, R * R - (Math.abs(y) - L / 2) ** 2)));
     const top = L / 2 + R;
     const v = [];
-    const ringYs = [];
-    for (let i = 1; i < 6; i++) ringYs.push(-top + (2 * top * i) / 6);
-    for (const y of ringYs) {
-      const r = rho(y);
-      for (let i = 0; i < 48; i++) {
-        const a0 = (i / 48) * Math.PI * 2, a1 = ((i + 1) / 48) * Math.PI * 2;
+    for (let i = 1; i < 6; i++) {
+      const y = -top + (2 * top * i) / 6, r = rho(y);
+      for (let j = 0; j < 48; j++) {
+        const a0 = (j / 48) * Math.PI * 2, a1 = ((j + 1) / 48) * Math.PI * 2;
         v.push(Math.cos(a0) * r, y, Math.sin(a0) * r, Math.cos(a1) * r, y, Math.sin(a1) * r);
       }
     }
@@ -767,9 +804,9 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
       const ph = (m / 6) * Math.PI;
       for (let i = 0; i < 40; i++) {
         const y0 = -top + (2 * top * i) / 40, y1 = -top + (2 * top * (i + 1)) / 40;
-        for (const sgn of [1, -1]) {
-          v.push(sgn * Math.cos(ph) * rho(y0), y0, sgn * Math.sin(ph) * rho(y0),
-            sgn * Math.cos(ph) * rho(y1), y1, sgn * Math.sin(ph) * rho(y1));
+        for (const sg of [1, -1]) {
+          v.push(sg * Math.cos(ph) * rho(y0), y0, sg * Math.sin(ph) * rho(y0),
+            sg * Math.cos(ph) * rho(y1), y1, sg * Math.sin(ph) * rho(y1));
         }
       }
     }
@@ -784,39 +821,27 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     shellPicks.splice(shellPicks.indexOf(s.fill), 1);
     s.obj = null;
   }
-  function fitShell(s) {
+  function drawShell(s) {                       // rebuild: after a change of size or length
     dropShellObj(s);
-    const M = s.members;
-    let A = M[0].pos, B = M[0].pos, R = 0;
-    if (s.shape === 'cigar') {
-      let far = -1;                                   // the axis joins the two projects furthest apart
-      for (let i = 0; i < M.length; i++) for (let j = i + 1; j < M.length; j++) {
-        const d = M[i].pos.distanceToSquared(M[j].pos);
-        if (d > far) { far = d; A = M[i].pos; B = M[j].pos; }
-      }
-      for (const n of M) R = Math.max(R, distToSegment(n.pos, A, B) + reach(n));
-    } else {
-      const box = new THREE.Box3();
-      for (const n of M) box.expandByPoint(n.pos);
-      const c = box.getCenter(new THREE.Vector3());
-      A = B = c;
-      for (const n of M) R = Math.max(R, n.pos.distanceTo(c) + reach(n));
-    }
-    const L = A.distanceTo(B);
+    const L = lengthOf(s);
     const g = new THREE.Group();
-    g.position.copy(A).add(B).multiplyScalar(0.5);
-    if (L > 1e-6) g.quaternion.setFromUnitVectors(Y_AXIS, seg.subVectors(B, A).normalize());
     const fill = new THREE.Mesh(
-      L > 1e-6 ? new THREE.CapsuleGeometry(R, L, 8, 32) : new THREE.SphereGeometry(R, 32, 16),
+      L > 1e-6 ? new THREE.CapsuleGeometry(s.R, L, 8, 32) : new THREE.SphereGeometry(s.R, 32, 16),
       new THREE.MeshBasicMaterial({ color: SHELL, transparent: true, opacity: 0.03, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
     );
     fill.userData.shell = s;
-    const wire = new THREE.LineSegments(outline(R, L), new THREE.LineBasicMaterial({ color: SHELL, transparent: true, opacity: 0.2, depthWrite: false }));
+    const wire = new THREE.LineSegments(outline(s.R, L), new THREE.LineBasicMaterial({ color: SHELL, transparent: true, opacity: 0.2, depthWrite: false }));
     g.add(fill, wire);
-    Object.assign(s, { obj: g, fill, wire, R, L });
+    Object.assign(s, { obj: g, fill, wire });
     shellPicks.push(fill);
     scene.add(g);
+    placeShell(s);
     lookShell(s);
+  }
+  function placeShell(s) {                      // cheap: after a move or a turn
+    s.obj.position.copy(s.center);
+    s.obj.rotation.set(0, 0, s.angle);
+    s.obj.updateMatrixWorld();
   }
   function lookShell(s) {
     if (!s.obj) return;
@@ -824,52 +849,60 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     s.fill.material.opacity = on ? 0.07 : 0.03;
     s.wire.material.opacity = on ? 0.6 : 0.2;
   }
+  function showSel() {
+    if (!selInfo) return;
+    if (!curShell) { selInfo.hidden = true; return; }
+    const inside = membersOf(curShell).map((n) => shortName(n.name));
+    selInfo.hidden = false;
+    selInfo.textContent = `${curShell.shape} · ${inside.length ? inside.join(' · ') : 'empty: drag projects into it'}`;
+  }
   function setCur(s) {
     const was = curShell;
     curShell = s;
     if (was) lookShell(was);
     if (s) lookShell(s);
+    showSel();
   }
   function removeShell(s) {
     dropShellObj(s);
     shells.splice(shells.indexOf(s), 1);
-    if (curShell === s) curShell = null;
+    if (curShell === s) setCur(null);
   }
-  const refitAround = (n) => { for (const s of shells) if (s.members.includes(n)) fitShell(s); };
   function loadShells(list) {
     for (const s of [...shells]) removeShell(s);
     for (const g of list || []) {
-      const members = (g.members || []).map((nm) => byName.get(nm)).filter(Boolean);
-      if (!members.length) continue;
-      const s = { shape: g.shape === 'cigar' ? 'cigar' : 'sphere', members };
+      const s = Array.isArray(g.center) ? makeShell(g) : fromMembers(g);
+      if (!s) continue;
       shells.push(s);
-      fitShell(s);
+      drawShell(s);
     }
   }
-  scene.updateMatrixWorld();
   loadShells(groupsIn);
-  const shellUnder = (ev) => {
-    aim(ev);
-    return ray.intersectObjects(shellPicks, false)[0]?.object.userData.shell || null;
+  const aim = (ev) => {
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
   };
-  function toggleMember(n) {
-    if (!curShell) {
-      const s = { shape: wtool, members: [n] };
-      shells.push(s);
-      fitShell(s);
-      setCur(s);
-      return;
-    }
-    const i = curShell.members.indexOf(n);
-    if (i >= 0) curShell.members.splice(i, 1); else curShell.members.push(n);
-    if (!curShell.members.length) removeShell(curShell); else fitShell(curShell);
-  }
+  // All shapes under the pointer; the innermost (smallest) one wins a click.
+  const shellsUnder = (ev) => {
+    aim(ev);
+    return [...new Set(ray.intersectObjects(shellPicks, false).map((h) => h.object.userData.shell))];
+  };
+  const shellUnder = (ev) => shellsUnder(ev).sort((a, b) => a.R + lengthOf(a) - b.R - lengthOf(b))[0] || null;
+  const onMap = (ev) => { aim(ev); return ray.ray.intersectPlane(MAP, hitPoint); };
 
   /* draft, export, undo */
   const snapshot = () => ({
     layout: Object.fromEntries(model.nodes.map((n) => [n.name, { pos: n.pos.toArray().map(round), size: Math.round(n.k * 100) / 100 }])),
     status: Object.fromEntries(model.nodes.filter((n) => n.status !== n.status0).map((n) => [n.name, n.status])),
-    groups: shells.map((s) => ({ shape: s.shape, members: s.members.map((n) => n.name) })),
+    groups: shells.map((s) => ({
+      shape: s.shape,
+      center: s.center.toArray().map(round),
+      radius: round(s.R),
+      ...(s.shape === 'cigar' ? { length: round(s.L) } : {}),
+      angle: round(s.angle),
+      members: membersOf(s).map((n) => n.name),
+    })),
   });
   const exportText = () => {
     const snap = snapshot();
@@ -885,6 +918,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
   const saveDraft = () => {
     try { localStorage.setItem(DRAFT_KEY, JSON.stringify(snapshot())); } catch { /* private mode */ }
     if (!editor.hidden) editorText.value = exportText();
+    showSel();
   };
   const history = [];
   const remember = () => {
@@ -904,31 +938,38 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
       n.status = snap.status?.[n.name] || n.status0;
       applyStatus(n);
     }
-    scene.updateMatrixWorld();
     loadShells(snap.groups);
-    curShell = null;
+    setCur(null);
     paint();
     saveDraft();
   }
-  const aim = (ev) => {
-    const r = renderer.domElement.getBoundingClientRect();
-    ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
-    ray.setFromCamera(ndc, camera);
-  };
 
   /* tools */
   const wtoolButtons = [...editor.querySelectorAll('[data-wtool]')];
   const setWtool = (t) => {
     wtool = t;
     for (const b of wtoolButtons) b.classList.toggle('on', b.dataset.wtool === t);
-    setCur(null);
   };
-  for (const b of wtoolButtons) on(b, 'click', () => setWtool(b.dataset.wtool));
+  for (const b of wtoolButtons) on(b, 'click', () => { setWtool(b.dataset.wtool); setCur(null); });
   setWtool('move');
 
+  // Draw a new shape: press, drag, release. A plain click makes a default one.
+  function startCreate(ev) {
+    if (!onMap(ev)) return false;
+    remember();
+    const s = makeShell({ shape: wtool, center: hitPoint.toArray(), radius: wtool === 'cigar' ? 4 : 6 });
+    shells.push(s);
+    drawShell(s);
+    setCur(s);
+    drag = { kind: 'create', s, start: hitPoint.clone(), x0: ev.clientX, y0: ev.clientY };
+    controls.enabled = false;
+    return true;
+  }
+  // Press on a project.
   function beginEdit(n, ev) {
     if (ev.shiftKey || editor.hidden || ev.button !== 0) return false;
     ev.preventDefault();
+    if (wtool === 'sphere' || wtool === 'cigar') return startCreate(ev);
     remember();
     if (wtool === 'status') {
       n.status = STATUS_CYCLE[(STATUS_CYCLE.indexOf(n.status) + 1) % STATUS_CYCLE.length];
@@ -937,46 +978,69 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
       saveDraft();
       return true;
     }
-    if (wtool === 'sphere' || wtool === 'cigar') {
-      toggleMember(n);
-      saveDraft();
-      return true;
-    }
     controls.enabled = false;
     plane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), n.pos);
     aim(ev);
     const hit = ray.ray.intersectPlane(plane, hitPoint);
-    drag = { n, offset: hit ? n.pos.clone().sub(hit) : new THREE.Vector3() };
+    drag = { kind: 'node', n, offset: hit ? n.pos.clone().sub(hit) : new THREE.Vector3() };
     return true;
   }
-  // Click on empty space while editing: pick a shape under the pointer (the
-  // sphere / cigar tool also turns it into that shape), or finish the current one.
+  // Press on empty space or on a shape (no project under the pointer).
+  function beginShellEdit(ev) {
+    if (editor.hidden || ev.button !== 0) return false;
+    if (wtool === 'sphere' || wtool === 'cigar') { ev.preventDefault(); return startCreate(ev); }
+    if (wtool !== 'move') return false;
+    const s = shellUnder(ev);
+    if (!s || !onMap(ev)) return false;
+    ev.preventDefault();
+    remember();
+    setCur(s);
+    const hit = hitPoint.clone();
+    drag = {
+      kind: 'shell', s, offset: s.center.clone().sub(hit),
+      carry: ev.shiftKey ? [] : membersOf(s).map((n) => ({ n, offset: n.pos.clone().sub(hit) })),
+    };
+    controls.enabled = false;
+    return true;
+  }
+  // Click (no drag) on empty space while editing: pick the shape there, or none.
   function editClick(ev) {
     if (editor.hidden) return false;
-    const s = shellUnder(ev);
-    if (s && (wtool === 'sphere' || wtool === 'cigar') && s.shape !== wtool) {
-      remember();
-      s.shape = wtool;
-      fitShell(s);
-      saveDraft();
-    }
-    setCur(s);
-    return !!s;
+    setCur(shellUnder(ev));
+    return !!curShell;
   }
-  // Scroll over a project while editing: resize it. Keeps the same project
-  // while the wheel keeps turning, even after it grows out from under the pointer.
+  // Scroll while editing: over a project resizes it (sticky while the wheel
+  // keeps turning); over the picked shape: size, Alt = length, Shift = rotate.
   let wheelTarget = null, wheelAt = 0, wheelSave = 0;
-  function resizeAt(ev) {
+  function wheelEdit(ev) {
     const now = performance.now();
-    const n = (now - wheelAt < 400 && wheelTarget) || pick(ev);
-    if (!n) return false;
-    if (n !== wheelTarget || now - wheelAt >= 400) remember();
-    wheelTarget = n;
+    const fresh = now - wheelAt >= 400;
+    const d = ev.deltaY || ev.deltaX;
+    if (!d) return false;
+    let target = !fresh && wheelTarget;
+    if (!target) {
+      // Alt / Shift only mean something for shapes: with one picked, they
+      // reach it even over a project inside it.
+      const overCur = curShell && shellsUnder(ev).includes(curShell);
+      target = overCur && (ev.altKey || ev.shiftKey) ? curShell : pick(ev) || (overCur ? curShell : null);
+    }
+    if (!target) return false;
+    if (target !== wheelTarget || fresh) remember();
+    wheelTarget = target;
     wheelAt = now;
-    n.k = THREE.MathUtils.clamp(n.k * (ev.deltaY < 0 ? 1.08 : 1 / 1.08), SIZE_MIN, SIZE_MAX);
-    scene.updateMatrixWorld();
-    paint();
-    refitAround(n);
+    const f = d < 0 ? 1.07 : 1 / 1.07;
+    if (target.shape) {
+      const s = target;
+      if (ev.shiftKey) { s.angle += d < 0 ? 0.07 : -0.07; placeShell(s); }
+      else {
+        if (ev.altKey && s.shape === 'cigar') s.L = THREE.MathUtils.clamp(s.L * f, 0.5, 600);
+        else { s.R = THREE.MathUtils.clamp(s.R * f, 0.8, 300); s.L *= f; }
+        drawShell(s);
+      }
+    } else {
+      target.k = THREE.MathUtils.clamp(target.k * f, SIZE_MIN, SIZE_MAX);
+      paint();
+    }
     clearTimeout(wheelSave);
     wheelSave = setTimeout(saveDraft, 250);
     return true;
@@ -984,15 +1048,38 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
 
   on(window, 'pointermove', (ev) => {
     if (!drag) return;
-    aim(ev);
-    if (!ray.ray.intersectPlane(plane, hitPoint)) return;
-    drag.n.pos.copy(hitPoint).add(drag.offset);
-    refitAround(drag.n);
+    if (drag.kind === 'node') {
+      aim(ev);
+      if (!ray.ray.intersectPlane(plane, hitPoint)) return;
+      drag.n.pos.copy(hitPoint).add(drag.offset);
+      return;
+    }
+    if (!onMap(ev)) return;
+    if (drag.kind === 'shell') {
+      drag.s.center.copy(hitPoint).add(drag.offset);
+      placeShell(drag.s);
+      for (const c of drag.carry) c.n.pos.copy(hitPoint).add(c.offset);
+      return;
+    }
+    // drawing a new shape
+    const { s, start } = drag;
+    if (Math.hypot(ev.clientX - drag.x0, ev.clientY - drag.y0) < 6) return;
+    const len = start.distanceTo(hitPoint);
+    if (s.shape === 'sphere') s.R = Math.max(1, len);
+    else {
+      s.center.copy(start).add(hitPoint).multiplyScalar(0.5);
+      s.L = len;
+      s.angle = Math.atan2(-(hitPoint.x - start.x), hitPoint.y - start.y);
+      s.R = THREE.MathUtils.clamp(len * 0.22, 2.5, 10);
+    }
+    drawShell(s);
   });
   on(window, 'pointerup', () => {
     if (!drag) return;
+    const made = drag.kind === 'create' ? drag.s : null;
     drag = null;
     controls.enabled = true;
+    if (made) { setWtool('move'); setCur(made); }    // drawn: now move, size and turn it
     saveDraft();
   });
   on(editor.querySelector('.ed-copy'), 'click', async () => {
@@ -1012,12 +1099,21 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
       undo();
       return;
     }
-    if ((e.key === 'Backspace' || e.key === 'Delete') && curShell && !editor.hidden) {
-      e.preventDefault();
-      remember();
-      removeShell(curShell);
-      saveDraft();
-      return;
+    if (curShell && !editor.hidden) {
+      if (e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault();
+        remember();
+        removeShell(curShell);
+        saveDraft();
+        return;
+      }
+      if (e.key === '[' || e.key === ']') {
+        remember();
+        curShell.angle += (e.key === ']' ? -1 : 1) * (Math.PI / 12);
+        placeShell(curShell);
+        saveDraft();
+        return;
+      }
     }
     if (e.key === 'e' || e.key === 'E') {
       if (editor.hidden) showEditor(); else { editor.hidden = true; setCur(null); }

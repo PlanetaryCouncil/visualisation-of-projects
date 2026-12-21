@@ -57,9 +57,14 @@ The wow editor (press **E**) exports:
 {
   "layout": { "Name": { "pos": [x, y, z], "size": 1.4 } },
   "status": { "Name": "back-burner" },
-  "groups": [ { "shape": "sphere", "members": ["A", "B"] }, { "shape": "cigar", "members": ["C", "D", "E"] } ]
+  "groups": [
+    { "shape": "sphere", "center": [x, y, z], "radius": 6, "angle": 0, "members": ["A", "B"] },
+    { "shape": "cigar", "center": [x, y, z], "radius": 4, "length": 18, "angle": 0.6, "members": ["C", "D"] }
+  ]
 }
 ```
 
 `layout` goes into `data/layout.json`. `status` changes go into `projects.json` (and the dashboard).
-`groups` go into `data/layout.json` under the key `"_groups"`. A shape fits itself around its members.
+`groups` go into `data/layout.json` under the key `"_groups"`. A shape is free-standing: drawn, moved,
+sized and turned on its own. `angle` turns it within the map (radians); `members` lists the projects whose
+centre is inside it when exported (for reading; the shape's geometry decides membership).
