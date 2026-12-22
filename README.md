@@ -36,3 +36,22 @@ screens get the 3D map.
 
 Changes stay in your browser until **discard**. To make them the default for everyone, **copy** the box
 and paste it to Claude (or apply it yourself: see the end of [SCHEMA.md](SCHEMA.md)).
+
+## For search engines and AI crawlers
+
+The map is drawn by JavaScript, which most crawlers and AI agents don't run. `tools/build.mjs`
+(plain Node, no dependencies) writes the same content as plain files, from `data/projects.json`:
+
+- `index.html`: the project list baked into the page (visible as the list view, and to anyone without
+  JavaScript), plus title, description, Open Graph / Twitter cards and JSON-LD structured data
+- `llms.txt`: a Markdown summary for language models ([llmstxt.org](https://llmstxt.org) format)
+- `sitemap.xml` and `robots.txt`
+
+Published per project: name, tagline, link, status, tags. Not published: `about` and `mars_wrote`.
+
+```
+node tools/build.mjs
+```
+
+A GitHub Action (`.github/workflows/build.yml`) runs it on every push that changes the data and commits
+the result. `og.png` (the share preview) is a screenshot of the wow view, refreshed by hand.

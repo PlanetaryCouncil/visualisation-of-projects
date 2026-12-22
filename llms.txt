@@ -1,0 +1,52 @@
+# Mars Robertson · Projects Multiverse
+
+> Mars Robertson's map of 28 interconnected projects in art, AI and governance: Planetary Council, Live Agent Fleet, Independent Tribunal and more. The site at https://marsrobertson.com/ is an interactive 3D map; this file is its plain-text version.
+
+Mars Robertson builds projects at the meeting point of art, AI and governance. Planetary Council (https://planetarycouncil.org) is the headquarters that the other projects connect back to.
+
+## Headquarters
+
+- [Planetary Council](https://planetarycouncil.org): An upgrade to global governance (status: active; tags: governance, nature)
+
+## More
+
+- Live Agent Fleet (Command & Control Dashboard): A transparent, public AI-agent operations dashboard (status: active; tags: governance, productivity)
+
+## Governance
+
+- Independent Tribunal: A body neither party appoints, for disputes existing authorities cannot fairly hear (status: active; tags: governance)
+- [BaseX.com](https://basex.com): A new definition of value — triple bottom line (people, planet, prosperity) (status: active; tags: nature, governance, economy)
+- Network State Genesis: A new model of a state with aligned values (status: active; tags: governance)
+- [Legal Screenshot](https://legalscreenshot.com): Timestamped, legally defensible screenshots (status: active)
+- Ministry of Memes and Better Propaganda: The good guys need better propaganda than the bad guys — memes to end the war through awareness and education (status: active; tags: governance, culture, memes)
+- [Ministry of Fixing Civilisation](https://ux.planetarycouncil.org): Fixing civilisation, one small problem at a time (status: active; tags: governance)
+- [The War Crimes Safari](https://warcrimes.planetarycouncil.org): Documented war crimes in Gaza and the West Bank, 2023–2026, every source dated and named (status: active; tags: governance)
+- [They Have Us For Idiots](https://psyops.planetarycouncil.org): Sourced case files on the things we're expected to file under coincidence (status: active; tags: governance)
+- [The Trumpisms Register](https://trumpisms.planetarycouncil.org): A running record of the renamings, annexations and acquisitions, scored (status: active; tags: governance)
+
+## Mars
+
+- [Mars Robertson](https://wiki.secondrenaissance.net/wiki/Mars_Robertson): Multi-dimensional AI artist. The super operator. The time traveller. Singularity. The heart, the person, the purpose. The brain. (status: active; tags: personal, art, ai)
+- [Personal Wiki](https://wiki.secondrenaissance.net/wiki/Mars_Robertson): Open, contributable wiki (status: active; tags: productivity, personal)
+- Solarpunk Estates: Building one billion regenerative homes — coliving, rent-to-own, rooted in nature, powered by the sun (status: active; tags: personal, nature)
+- [Dating Relating](https://datingrelating.com): Dating and relating — a fresh take on connection (status: active; tags: personal)
+- [Ultra Magic Hands](https://ultramagichands.com): Massage (status: active; tags: personal, income)
+- [Marsita the Ultra](https://open.spotify.com/playlist/7lu83IHHSAOOC3qoRfoBUr): Six songs released. The album in progress is Memories From Base Reality. (status: active; tags: art, music)
+
+## Art
+
+- [Money from the Future](https://moneyfromthefuture.com): The best way to make money is to make money (status: active; tags: art, imagination)
+- Future Vision XPRIZE: Imagination athlete — expanding the horizons of the imaginable (status: active; tags: art, imagination)
+- [Selfie Gallery](https://planetarycouncil.github.io/selfie-gallery/): ASCII selfies with optional visual interpretations behind secure ultra Reveal (status: active; tags: ai, art)
+- [Poem Rating](https://poemrating.com): Two-line closing poems from the terminal, one per turn, rated (status: active; tags: ai, art)
+- [AI Brain Farts](https://brainfarts.planetarycouncil.org): Logged cases of confidently-wrong AI output, scored on a four-axis scale (status: active; tags: ai, art)
+- [Laughter Scale](https://laughterscale.com): An independent laboratory for comedic performance. Jokes measured 0 to 11. (status: active; tags: ai, art)
+- [Love Scale](https://planetarycouncil.github.io/lovescale/): When an AI says "I love it": how much, and why not more? A 0–10 scale against sycophancy (status: active; tags: art, ai)
+- [Sorry Scale](https://planetarycouncil.github.io/sorryscale/): When an AI says sorry: for what, how big, and was it owed? (status: active; tags: art, ai)
+- [Absurd Scale](https://planetarycouncil.github.io/absurdscale/): Absurdity and satire rated, and AI readings of them audited (status: active; tags: art, ai)
+- [Art Benchmark](https://artbenchmark.org): A collection of the finest art, fresh from the source. Also a distribution network. (status: active; tags: ai, art)
+- [Wordshaping](https://wordshaping.org): A lexicon of words that should already exist (status: active; tags: art)
+
+## Elsewhere
+
+- [Archive](https://archive.marsrobertson.com/): the previous marsrobertson.com

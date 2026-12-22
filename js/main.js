@@ -62,6 +62,7 @@ export const neighbours = (model, n) => model.links
 function renderList(model) {
   document.getElementById('list').hidden = false;
   const cards = document.getElementById('m-cards');
+  cards.replaceChildren();          // index.html ships a baked copy for crawlers (tools/build.mjs)
   model.nodes.forEach((n, i) => {
     const card = document.createElement('article');
     card.className = 'm-card' + (n.isCore ? ' core' : '');
