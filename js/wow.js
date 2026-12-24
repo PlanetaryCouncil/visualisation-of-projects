@@ -726,6 +726,38 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     holeRay.setFromCamera(holeNdc, camera);
     return holeRay.intersectObject(holeHit, false).length > 0;
   };
+  // Clicking falls into the hole: the page opens on top, see-through, growing
+  // out of the portal in a circle. The map keeps running behind it.
+  const holeBox = document.createElement('div');
+  holeBox.className = 'hole-box';
+  holeBox.hidden = true;
+  holeBox.innerHTML = '<div class="hole-sheet"><button class="hole-close" type="button" aria-label="Close">×</button>'
+    + '<iframe title="A rabbit hole to explore"></iframe></div>';
+  document.body.append(holeBox);
+  trash.push(holeBox);
+  const holeFrame = holeBox.querySelector('iframe');
+  const closeHole = () => {
+    if (holeBox.hidden || holeBox.classList.contains('is-closing')) return;
+    holeBox.classList.remove('is-open');
+    holeBox.classList.add('is-closing');
+    setTimeout(() => { holeBox.hidden = true; holeBox.classList.remove('is-closing'); }, reduced ? 0 : 420);
+  };
+  const openHole = (x, y) => {
+    showHole(false);
+    holeBox.style.setProperty('--hx', `${x}px`);
+    holeBox.style.setProperty('--hy', `${y}px`);
+    if (!holeFrame.src) holeFrame.src = 'rabbit-hole/?embed';
+    holeBox.hidden = false;
+    holeBox.classList.remove('is-closing');
+    void holeBox.offsetWidth;
+    holeBox.classList.add('is-open');
+    holeBox.querySelector('.hole-close').focus({ preventScroll: true });
+  };
+  on(holeBox, 'click', (ev) => { if (ev.target === holeBox) closeHole(); });
+  on(holeBox.querySelector('.hole-close'), 'click', closeHole);
+  on(window, 'keydown', (ev) => { if (ev.key === 'Escape' && !holeBox.hidden) closeHole(); });
+  on(window, 'message', (ev) => { if (ev.data === 'rabbit-hole:close') closeHole(); });
+  on(holeTip, 'click', (ev) => { ev.preventDefault(); openHole(ev.clientX, ev.clientY); });
   let holeOn = false;
   const showHole = (on, x, y) => {
     if (on !== holeOn) {
@@ -742,6 +774,11 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
   let down = null, pointer = null;
   const refreshHover = () => {
     if (!pointer || down || drag) return;
+    if (!holeBox.hidden) {                       // the rabbit hole is open on top
+      if (hovered) noteHover(null);
+      showHole(false);
+      return;
+    }
     const n = pickNode(pointer.x, pointer.y);
     noteHover(n);
     showHole(!n && overHole(pointer.x, pointer.y), pointer.x, pointer.y);
@@ -761,7 +798,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     if (click) {
       const n = pick(ev);
       if (n) select(n);
-      else if (overHole(ev.clientX, ev.clientY)) { location.href = holeTip.href; return; }
+      else if (overHole(ev.clientX, ev.clientY)) { openHole(ev.clientX, ev.clientY); return; }
       else if (!editClick(ev)) deselect();
     }
     refreshHover();
