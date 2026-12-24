@@ -1,27 +1,2 @@
-/* Flamingo skin for marsrobertson.com. Remove the <link> to go back to green. */
-:root {
-  --bg: #13051c; --ink: #ffd3e6; --ink-dim: #c77fa6; --ink-faint: #7a4468;
-  --neon: #ff5fa6; --amber: #ffd84a; --cyan: #38e0cf; --rose: #ff8fc0; --love: #38e0cf;
-  --line: rgba(255, 95, 166, .32); --glass: rgba(24, 9, 38, .74);
-}
-/* The 3D map is painted green by its own code; turn the whole picture pink. */
-#gl canvas, #rain { filter: hue-rotate(184deg) saturate(1.25) brightness(1.12); }
-::selection { background: #ffd84a; color: #13051c; }
-/* Greens the site writes out by hand rather than through its variables. */
-.status-box, .here-box { background: rgba(24, 9, 38, .9); }
-.bar { background: rgba(255, 95, 166,.12); }
-body.mode-list .welcome { background: rgba(24, 9, 38, .94); }
-.here-box .keys { background: rgba(24, 9, 38, .94); }
-@media (max-width: 820px) { body.mode-work .welcome, body.mode-wow .welcome { background: rgba(24, 9, 38, .94); } }
-.label { text-shadow: 0 0 8px rgba(255, 95, 166,.55); }
-.label.core { text-shadow: 0 0 12px rgba(255, 95, 166,.6); }
-.panel { background: rgba(24, 9, 38, .9); box-shadow: 0 0 40px rgba(255, 95, 166,.08); }
-.panel-visit { box-shadow: 0 0 18px rgba(255, 95, 166,.3); }
-.editor { background: rgba(24, 9, 38, .94); }
-@keyframes tile-pulse { 0%, 100% { border-color: rgba(255, 95, 166, .2); } 50% { border-color: rgba(255, 95, 166, .95); } }
-.m-card.core { background: rgba(255, 95, 166, .04); }
-.pointer-ring { border: 1px solid rgba(255, 95, 166, .6); box-shadow: 0 0 12px rgba(255, 95, 166, .22); }
-#stage:has(#gl.pointing) .pointer-ring { box-shadow: 0 0 16px rgba(255, 95, 166, .48); }
-.pr-ripple { border: 1px solid rgba(255, 95, 166, .5); }
-/* Keep the sign-up card clear of the WOW / LIST switch. */
+/* Keep the flamingo's sign-up card clear of the WOW / LIST switch. */
 @media (min-width: 821px) { aside[data-pelican-ui] { bottom: 130px; } }
