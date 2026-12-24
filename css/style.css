@@ -377,13 +377,14 @@ body:not(.wow-on) .editor [data-wtool], body:not(.wow-on) .editor .ed-wow-help, 
 
 /* the rabbit hole's hover label (wow mode) */
 .hole-tip {
+  --hc: 182, 123, 255;
   position: fixed; z-index: 30; display: grid; gap: 2px; padding: 10px 14px; pointer-events: none;
-  background: rgba(8, 4, 16, .88); border: 1px solid rgba(182, 123, 255, .6); color: #e6d4ff;
+  background: rgba(8, 4, 16, .88); border: 1px solid rgba(var(--hc, 182, 123, 255), .6); color: #e6d4ff;
   font-family: var(--display, "Share Tech Mono", monospace); letter-spacing: .12em; text-transform: uppercase;
-  text-decoration: none; box-shadow: 0 0 24px rgba(182, 123, 255, .25);
+  text-decoration: none; box-shadow: 0 0 24px rgba(var(--hc, 182, 123, 255), .25);
 }
 .hole-tip[hidden] { display: none; }
-.hole-tip small { font-size: 10px; color: #b67bff; }
+.hole-tip small { font-size: 10px; color: rgb(var(--hc, 182, 123, 255)); }
 .hole-tip b { font-weight: 400; font-size: 14px; color: #fff; }
 .hole-tip span { font-size: 10px; color: #8f7bb0; }
 
@@ -399,15 +400,15 @@ body:not(.wow-on) .editor [data-wtool], body:not(.wow-on) .editor .ed-wow-help, 
 .hole-box.is-closing { transition-duration: .4s; }
 .hole-sheet {
   position: relative; width: min(780px, 100%); height: min(88vh, 1100px);
-  background: rgba(10, 4, 22, .64); border: 1px solid rgba(182, 123, 255, .45);
+  background: rgba(10, 4, 22, .64); border: 1px solid rgba(var(--hc, 182, 123, 255), .45);
   backdrop-filter: blur(3px) saturate(1.2); -webkit-backdrop-filter: blur(3px) saturate(1.2);
-  box-shadow: 0 0 80px rgba(182, 123, 255, .22), inset 0 0 60px rgba(0, 0, 0, .35);
+  box-shadow: 0 0 80px rgba(var(--hc, 182, 123, 255), .22), inset 0 0 60px rgba(0, 0, 0, .35);
 }
 .hole-sheet iframe { width: 100%; height: 100%; border: 0; display: block; background: transparent; }
 .hole-close {
   position: absolute; top: 8px; right: 10px; z-index: 1; width: 34px; height: 34px;
-  background: rgba(8, 4, 16, .6); color: #e6d4ff; border: 1px solid rgba(182, 123, 255, .5);
+  background: rgba(8, 4, 16, .6); color: #e6d4ff; border: 1px solid rgba(var(--hc, 182, 123, 255), .5);
   font: 20px/1 var(--display, monospace); cursor: pointer;
 }
-.hole-close:hover, .hole-close:focus-visible { background: rgba(182, 123, 255, .2); outline: none; }
+.hole-close:hover, .hole-close:focus-visible { background: rgba(var(--hc, 182, 123, 255), .2); outline: none; }
 @media (prefers-reduced-motion: reduce) { .hole-box { transition: none; } }

@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hiring: co-founders wanted · Mars Robertson</title>
+  <meta name="description" content="Mars is opening a rabbit hole next to himself. No cash, real ownership: co-founders on shares with a vesting schedule. Assumptions and principles stated up front. Your contract is negotiable.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Hiring: co-founders wanted">
+  <meta property="og:description" content="No cash, real ownership. Co-founders on shares with a vesting schedule. Your contract is negotiable.">
+  <meta property="og:image" content="https://planetarycouncil.github.io/visualisation-of-projects/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#06070f">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg: #06070f; --ink: #e9ecf8; --dim: #9aa3c4; --faint: #2a3157; --red: #ff4a5e; --navy: #5a7cff; --white: #ffffff;
+      --display: "Share Tech Mono", ui-monospace, monospace; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      color: var(--ink); font-family: var(--display); line-height: 1.6; padding: 56px 18px 80px;
+      background: radial-gradient(ellipse at 50% 0%, #1a0a14 0%, #070b1f 40%, var(--bg) 78%) fixed;
+      background-color: var(--bg);
+    }
+    main { width: min(720px, 100%); margin: 0 auto; }
+    a { color: var(--red); text-decoration: none; }
+    a:hover, a:focus-visible { text-decoration: underline; outline: none; }
+    .hole { width: 120px; height: 120px; margin: 0 auto 28px; border-radius: 50%;
+      background: radial-gradient(circle, #000 0 38%, rgba(255,74,94,.35) 52%, transparent 70%);
+      box-shadow: 0 0 60px rgba(255,74,94,.35), inset 0 0 30px rgba(0,0,0,.9); position: relative; }
+    .hole::before, .hole::after { content: ""; position: absolute; inset: 10px; border-radius: 50%;
+      border: 1px solid rgba(255,74,94,.8); border-left-color: transparent; border-bottom-color: transparent;
+      animation: spin 9s linear infinite; }
+    .hole::after { inset: 24px; border-color: rgba(255,255,255,.7); border-right-color: transparent; border-top-color: transparent;
+      animation-duration: 6s; animation-direction: reverse; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .hole::before, .hole::after { animation: none; } }
+    .kicker { text-align: center; color: var(--red); letter-spacing: .3em; text-transform: uppercase; font-size: 12px; margin: 0; }
+    h1 { text-align: center; font-weight: 400; font-size: clamp(28px, 6vw, 42px); line-height: 1.15; margin: 10px 0 26px;
+      color: var(--white); text-shadow: 0 0 18px rgba(255,74,94,.4); text-wrap: balance; }
+    .story { text-align: center; color: var(--dim); margin: 6px 0; }
+    .story b { color: var(--ink); font-weight: 400; }
+    .notice { margin: 34px 0 10px; padding: 18px 20px; border: 1px solid var(--red); background: rgba(255,74,94,.07); }
+    .notice p { margin: 0; }
+    .notice .big { color: var(--white); font-size: 17px; margin-bottom: 8px; }
+    .terms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0 6px; }
+    .terms div { border: 1px solid var(--faint); padding: 12px; min-width: 0; }
+    .terms b { display: block; font-weight: 400; font-size: 22px; color: var(--white); }
+    .terms span { font-size: 12px; color: var(--dim); }
+    @media (max-width: 600px) { .terms { grid-template-columns: repeat(2, 1fr); } }
+    .note { font-size: 12px; color: var(--dim); margin: 6px 0 0; }
+    h2 { font-weight: 400; font-size: 13px; letter-spacing: .3em; text-transform: uppercase; color: var(--red); margin: 44px 0 10px; }
+    ol { list-style: none; padding: 0; margin: 0; counter-reset: c; border-top: 1px solid var(--faint); }
+    ol li { counter-increment: c; display: grid; grid-template-columns: 2.6em 1fr; gap: 10px; padding: 14px 0; border-bottom: 1px solid var(--faint); }
+    ol li::before { content: counter(c, decimal-leading-zero); color: var(--red); }
+    ol b { color: var(--white); font-weight: 400; display: block; }
+    ol span { color: var(--dim); }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .two div { border: 1px solid var(--faint); padding: 14px 16px; min-width: 0; }
+    .two h3 { font-weight: 400; font-size: 13px; letter-spacing: .2em; text-transform: uppercase; color: var(--white); margin: 0 0 8px; }
+    .two ul { margin: 0; padding-left: 1.1em; color: var(--dim); }
+    @media (max-width: 600px) { .two { grid-template-columns: 1fr; } }
+    .end { text-align: center; margin: 46px 0 0; }
+    .end p { margin: 4px 0; }
+    .steps { color: var(--dim); }
+    .btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 20px; }
+    .btn { display: inline-block; padding: 10px 18px; border: 1px solid var(--red); letter-spacing: .16em; text-transform: uppercase; font-size: 12px; }
+    .btn.solid { background: var(--red); color: #fff; }
+    .btn:hover, .btn:focus-visible { background: rgba(255,74,94,.18); color: var(--white); text-decoration: none; }
+    .back { display: inline-block; margin-top: 26px; padding: 10px 18px; border: 1px solid var(--dim); color: var(--dim);
+      letter-spacing: .16em; text-transform: uppercase; font-size: 12px; }
+    .fine { margin-top: 30px; color: var(--dim); opacity: .7; font-size: 11px; text-align: center; }
+    /* opened from the map: see-through, no back link (the map is right behind) */
+    html.embed body { background: transparent; padding: 34px 18px 60px; }
+    html.embed .back { display: none; }
+  </style>
+  <script>
+    if (/[?&]embed\b/.test(location.search) && window.parent !== window) {
+      document.documentElement.classList.add('embed');
+      addEventListener('keydown', function (e) { if (e.key === 'Escape') parent.postMessage('rabbit-hole:close', '*'); });
+    }
+  </script>
+</head>
+<body>
+<main>
+  <div class="hole" aria-hidden="true"></div>
+  <p class="kicker">Open call · London · remote</p>
+  <h1>Hiring: co-founders wanted</h1>
+
+  <p class="story">Mars has too many AI projects and one pair of hands.</p>
+  <p class="story">So he is opening a rabbit hole next to himself.</p>
+  <p class="story"><b>Fall in, build with him, own part of what you build.</b></p>
+
+  <div class="notice" role="note">
+    <p class="big">Due to current liquidity constraints, we collaborate as co-founders: shareholders on a vesting schedule.</p>
+    <p>No salary for now. You earn ownership in what you help build. These are our assumptions and principles. We invite you to negotiate your contract.</p>
+  </div>
+  <div class="terms" aria-label="Starting terms">
+    <div><b>4 yrs</b><span>vesting period</span></div>
+    <div><b>1 yr</b><span>cliff before first shares vest</span></div>
+    <div><b>monthly</b><span>vesting after the cliff</span></div>
+    <div><b>£0</b><span>cash now; paid roles first when money arrives</span></div>
+  </div>
+  <p class="note">Starting points, not final terms. Every number is negotiable.</p>
+
+  <h2>Assumptions</h2>
+  <ol>
+    <li><div><b>There is no cash yet.</b><span>We won’t pretend otherwise. Ownership is the honest currency we have.</span></div></li>
+    <li><div><b>The projects can be worth something.</b><span>AI tools, art, publishing, media and research that can earn revenue, attract funding or be sold.</span></div></li>
+    <li><div><b>You are a partner, not staff.</b><span>Co-founders decide together. Nobody here is your boss, and nobody owes unpaid work to anyone.</span></div></li>
+    <li><div><b>Most collaborations end early.</b><span>That’s normal. Vesting exists so a short one ends cleanly and fairly.</span></div></li>
+  </ol>
+
+  <h2>Principles</h2>
+  <ol>
+    <li><div><b>Ownership is earned over time.</b><span>Shares vest over four years after a one-year cliff. Leave before the cliff and nothing vests; after it, you keep what has vested.</span></div></li>
+    <li><div><b>Your time is yours.</b><span>Your own hours, your own tools, other work allowed. No exclusivity, no shifts.</span></div></li>
+    <li><div><b>Cash goes to people first.</b><span>When revenue or funding arrives, co-founder roles become paid ones first.</span></div></li>
+    <li><div><b>Clear ownership of work.</b><span>What you build for a shared project belongs to the company we both own. What you made before, or outside it, stays yours.</span></div></li>
+    <li><div><b>Open books.</b><span>Every shareholder sees the cap table, the accounts and the decisions.</span></div></li>
+    <li><div><b>No surprise tax.</b><span>Shares given for work can be taxed as income. You buy in early at near-zero value to avoid that, and take your own advice.</span></div></li>
+    <li><div><b>Clean exits.</b><span>Either side can end it in writing. Vested shares stay yours; unvested ones return. Leaver terms agreed up front.</span></div></li>
+    <li><div><b>Anyone, anywhere.</b><span>No CV, no degree, no cover letter. Learn fast, show up, say “done” when it’s done.</span></div></li>
+  </ol>
+
+  <h2>Your contract</h2>
+  <div class="two">
+    <div>
+      <h3>Negotiable</h3>
+      <ul>
+        <li>Your share percentage</li>
+        <li>Vesting length and cliff</li>
+        <li>Which project you join</li>
+        <li>Title and decision rights</li>
+        <li>A cash part, when there is cash</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Fixed</h3>
+      <ul>
+        <li>Everything in writing first</li>
+        <li>Shares vest, never all at once</li>
+        <li>Independent advice encouraged</li>
+        <li>Nobody works unpaid for someone else’s private benefit</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="end">
+    <p class="steps">Send one line about what you’d build. We try one session together, no strings.<br>If it clicks, we write the terms down and you negotiate them.</p>
+    <div class="btns">
+      <a class="btn solid" href="https://x.com/PlanetCouncil" target="_blank" rel="noopener">@PlanetCouncil on X</a>
+      <a class="btn" href="https://www.instagram.com/ultramagichands/" target="_blank" rel="noopener">@UltraMagicHands</a>
+      <a class="btn" href="https://wiki.secondrenaissance.net/wiki/Mars_Robertson" target="_blank" rel="noopener">Mars on the wiki</a>
+    </div>
+    <a class="back" href="../">Back to the multiverse</a>
+  </div>
+
+  <p class="fine">This page describes how we work together. It is not an offer of shares or an invitation to invest. Terms are agreed one to one, in writing. General information, not legal or tax advice.</p>
+</main>
+</body>
+</html>
