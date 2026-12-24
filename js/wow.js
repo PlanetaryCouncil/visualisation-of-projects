@@ -670,8 +670,9 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     overPanel = true;
     brighten();
   });
-  on(panel, 'pointerleave', () => {
+  on(panel, 'pointerleave', (ev) => {
     overPanel = false;
+    if (hovered && !renderer.domElement.contains(ev.relatedTarget)) noteHover(null);
     requestAnimationFrame(() => {
       if (selected || overPanel || hovered) return;
       beginFade();
@@ -771,6 +772,54 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     }
   };
 
+  // Heading from a project to its info box can cross other projects. Inside the
+  // corridor between the two (the hull of the project, its label and the box,
+  // plus 10px) the box stays put, unless the pointer rests on another project.
+  const CORRIDOR_PAD = 10;
+  const CORRIDOR_REST = 450;   // ms resting on another project before it takes over
+  let lastMove = 0;
+  const hullOf = (pts) => {
+    pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lo = [], hi = [];
+    for (const p of pts) {
+      while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop();
+      lo.push(p);
+    }
+    for (let i = pts.length - 1; i >= 0; i--) {
+      const p = pts[i];
+      while (hi.length >= 2 && cross(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop();
+      hi.push(p);
+    }
+    return { h: lo.slice(0, -1).concat(hi.slice(0, -1)), cross };
+  };
+  const corners = (l, t, r, b, out) => {
+    const d = CORRIDOR_PAD;
+    out.push([l - d, t - d], [r + d, t - d], [r + d, b + d], [l - d, b + d]);
+  };
+  const onTheWayToPanel = (x, y, over) => {
+    if (!shown || panel.hidden || shownSource !== 'node') return false;
+    if (over && performance.now() - lastMove > CORRIDOR_REST) return false;
+    const pts = [];
+    const pr = panel.getBoundingClientRect();
+    corners(pr.left, pr.top, pr.right, pr.bottom, pts);
+    const pt = toScreen(shown.pos);
+    if (pt.ok) {
+      camRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
+      const edge = toScreen(above.copy(shown.pos).addScaledVector(camRight, shown.size * shown.k * 0.65));
+      const r = edge.ok ? Math.max(20, Math.abs(edge.x - pt.x)) : 26;
+      corners(pt.x - r, pt.y - r, pt.x + r, pt.y + r, pts);
+    }
+    const lab = labelFor.get(shown);
+    if (lab && lab.offsetParent) {
+      const lr = lab.getBoundingClientRect();
+      corners(lr.left, lr.top, lr.right, lr.bottom, pts);
+    }
+    const { h, cross } = hullOf(pts);
+    for (let i = 0; i < h.length; i++) if (cross(h[i], h[(i + 1) % h.length], [x, y]) < 0) return false;
+    return true;
+  };
+
   let down = null, pointer = null;
   const refreshHover = () => {
     if (!pointer || down || drag) return;
@@ -780,6 +829,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
       return;
     }
     const n = pickNode(pointer.x, pointer.y);
+    if (n !== shown && onTheWayToPanel(pointer.x, pointer.y, n)) return;   // heading for the box
     noteHover(n);
     showHole(!n && overHole(pointer.x, pointer.y), pointer.x, pointer.y);
   };
@@ -805,11 +855,14 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
   });
   on(renderer.domElement, 'pointermove', (ev) => {
     pointer = { x: ev.clientX, y: ev.clientY };
+    lastMove = performance.now();
     refreshHover();
   });
-  on(renderer.domElement, 'pointerleave', () => {
+  on(renderer.domElement, 'pointerleave', (ev) => {
     pointer = null;
-    if (hovered) noteHover(null);
+    // onto the info box: keep what it shows (with a project clicked, it used to
+    // jump back to that one the moment the pointer reached the box)
+    if (hovered && !panel.contains(ev.relatedTarget)) noteHover(null);
     showHole(false);
   });
   /* ---------- editor (E): move · size, status, sphere, cigar ----------
