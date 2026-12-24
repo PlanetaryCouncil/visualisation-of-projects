@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A rabbit hole to explore · Mars Robertson</title>
+  <meta name="description" content="Mars asked a super intelligent AI which artists he should meet. Ten living artists, each an ongoing experiment. Performative memerealism.">
+  <link rel="canonical" href="https://marsrobertson.com/rabbit-hole/">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://marsrobertson.com/rabbit-hole/">
+  <meta property="og:title" content="A rabbit hole to explore">
+  <meta property="og:description" content="Mars asked a super intelligent AI which artists he should meet. It was easier to build a website than to visit them.">
+  <meta property="og:image" content="https://marsrobertson.com/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#020805">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg: #020805; --ink: #b9ffd2; --dim: #5fa87a; --faint: #1d3d29; --neon: #39ff88; --hole: #b67bff;
+      --display: "Share Tech Mono", ui-monospace, monospace; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      color: var(--ink); font-family: var(--display); line-height: 1.6; padding: 56px 18px 80px;
+      background: radial-gradient(ellipse at 50% 0%, #120a1f 0%, #04140b 38%, var(--bg) 75%) fixed;
+      background-color: var(--bg);
+    }
+    main { width: min(720px, 100%); margin: 0 auto; }
+    a { color: var(--neon); text-decoration: none; }
+    a:hover, a:focus-visible { text-decoration: underline; outline: none; }
+    .hole { width: 120px; height: 120px; margin: 0 auto 28px; border-radius: 50%;
+      background: radial-gradient(circle, #000 0 38%, rgba(182,123,255,.35) 52%, transparent 70%);
+      box-shadow: 0 0 60px rgba(182,123,255,.35), inset 0 0 30px rgba(0,0,0,.9); position: relative; }
+    .hole::before, .hole::after { content: ""; position: absolute; inset: 10px; border-radius: 50%;
+      border: 1px solid rgba(182,123,255,.7); border-left-color: transparent; border-bottom-color: transparent;
+      animation: spin 9s linear infinite; }
+    .hole::after { inset: 24px; border-color: rgba(57,255,136,.6); border-right-color: transparent; border-top-color: transparent;
+      animation-duration: 6s; animation-direction: reverse; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .hole::before, .hole::after { animation: none; } }
+    .kicker { text-align: center; color: var(--hole); font-size: 12px; letter-spacing: .3em; text-transform: uppercase; margin: 0; }
+    h1 { text-align: center; color: #fff; font-weight: 400; letter-spacing: .14em; text-transform: uppercase;
+      font-size: clamp(26px, 6vw, 40px); margin: 6px 0 28px; text-shadow: 0 0 18px rgba(182,123,255,.5); }
+    .story { color: var(--ink); font-size: 15px; margin: 0 auto 10px; max-width: 560px; }
+    .story em { color: #fff; font-style: normal; }
+    .criterion { text-align: center; color: var(--dim); margin: 34px 0 30px; font-size: 13px; letter-spacing: .08em; }
+    ol { list-style: none; padding: 0; margin: 0; counter-reset: a; }
+    li { counter-increment: a; border-top: 1px solid var(--faint); padding: 18px 0 18px 52px; position: relative; }
+    li::before { content: counter(a, decimal-leading-zero); position: absolute; left: 0; top: 19px; color: var(--hole); font-size: 13px; }
+    h2 { margin: 0; font-weight: 400; font-size: 18px; color: #fff; letter-spacing: .06em; }
+    h2 small { color: var(--dim); font-size: 12px; letter-spacing: .1em; margin-left: 6px; }
+    .why { margin: 2px 0 6px; color: var(--ink); }
+    .links { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; }
+    .links a::after { content: " ↗"; }
+    .links a[href^="mailto:"]::after { content: ""; }
+    .dinner { margin: 46px 0 0; padding: 26px 22px; border: 1px solid var(--faint); text-align: center; }
+    .dinner h3 { margin: 0 0 4px; font-weight: 400; color: #fff; letter-spacing: .2em; text-transform: uppercase; }
+    .dinner p { margin: 4px 0; color: var(--dim); }
+    .dinner .line { color: var(--ink); }
+    .end { text-align: center; margin: 46px 0 0; font-size: 15px; }
+    .end p { margin: 4px 0; }
+    .back { display: inline-block; margin-top: 26px; padding: 10px 18px; border: 1px solid var(--neon);
+      letter-spacing: .16em; text-transform: uppercase; font-size: 12px; }
+    .back:hover { background: rgba(57,255,136,.1); text-decoration: none; }
+    .fine { margin-top: 26px; color: var(--faint); font-size: 11px; text-align: center; }
+  </style>
+</head>
+<body>
+<main>
+  <div class="hole" aria-hidden="true"></div>
+  <p class="kicker">24 December 2026</p>
+  <h1>A rabbit hole to explore</h1>
+
+  <p class="story">Mars asked a super intelligent AI which artists he should meet.</p>
+  <p class="story">He builds in public. He neither confirms nor denies.</p>
+  <p class="story">He visited them. It was actually easier to build a website than to visit them. True story. No kidding. He really said that.</p>
+  <p class="story">And he knew the wording: <em>“that can be interpreted as performative memerealism.”</em></p>
+
+  <p class="criterion">The criterion: the artist himself is an ongoing experiment.<br>
+    Witkacy signed his portraits with what he had taken while painting them: coffee, alcohol, cigarettes.</p>
+
+  <ol>
+    <li>
+      <h2>Oskar Dawicki <small>PL</small></h2>
+      <p class="why">The professional existential absurdist. His medium is often his own existence.</p>
+      <p class="links"><a href="mailto:oskar.dawicki@uap.edu.pl">oskar.dawicki@uap.edu.pl</a><a href="https://uap.edu.pl/uczelnia/kadra/dawicki-oskar/" target="_blank" rel="noopener">University of the Arts Poznań</a></p>
+    </li>
+    <li>
+      <h2>Harry Yeff · Reeps100 <small>UK</small></h2>
+      <p class="why">The human voice as an unexplored universe. Voice Gems turns voices into gemstones.</p>
+      <p class="links"><a href="https://www.reeps100.com/works/voice-gems" target="_blank" rel="noopener">Voice Gems</a><a href="https://www.reeps100.com/contact" target="_blank" rel="noopener">contact</a></p>
+    </li>
+    <li>
+      <h2>Suzanne Treister <small>UK</small></h2>
+      <p class="why">Psychedelics, geopolitics, financial markets, occultism, fictional identities. HFT The Gardener: a trader, psychoactive plants and algorithms.</p>
+      <p class="links"><a href="https://www.suzannetreister.net" target="_blank" rel="noopener">suzannetreister.net</a><a href="https://www.ppowgallery.com/exhibitions/suzanne-treister" target="_blank" rel="noopener">P·P·O·W gallery</a></p>
+    </li>
+    <li>
+      <h2>Andy Bichlbaum · The Yes Men <small>US</small></h2>
+      <p class="why">Militarised satire deployed into reality. They impersonate the powerful.</p>
+      <p class="links"><a href="mailto:people@theyesmen.org">people@theyesmen.org</a><a href="https://theyesmen.org/work" target="_blank" rel="noopener">work with them</a></p>
+    </li>
+    <li>
+      <h2>Lawrence Abu Hamdan <small>LB</small></h2>
+      <p class="why">The artist as forensic investigator. Sound, testimony, human rights. Independent Tribunal × audio evidence.</p>
+      <p class="links"><a href="https://www.earshot.ngo/info" target="_blank" rel="noopener">Earshot</a></p>
+    </li>
+    <li>
+      <h2>Agnieszka Kurant <small>PL</small></h2>
+      <p class="why">The philosopher of collective intelligence. One of her projects is called The End of Signature.</p>
+      <p class="links"><a href="https://www.mariangoodman.com/artists/420-agnieszka-kurant/" target="_blank" rel="noopener">Marian Goodman Gallery</a></p>
+    </li>
+    <li>
+      <h2>Zach Blas <small>CA</small></h2>
+      <p class="why">The psychedelic political philosopher of AI. The Doors: Silicon Valley, psychedelics, AI poetry, Jim Morrison.</p>
+      <p class="links"><a href="mailto:studio@zachblas.info">studio@zachblas.info</a><a href="https://zachblas.info/works/the-doors/" target="_blank" rel="noopener">The Doors</a><a href="https://www.instagram.com/zachblas/" target="_blank" rel="noopener">instagram</a></p>
+    </li>
+    <li>
+      <h2>Libby Heaney <small>UK</small></h2>
+      <p class="why">The quantum physicist who became an artist. Quantum computing as a medium.</p>
+      <p class="links"><a href="mailto:studio@libbyheaney.co.uk">studio@libbyheaney.co.uk</a><a href="https://libbyheaney.co.uk/" target="_blank" rel="noopener">libbyheaney.co.uk</a></p>
+    </li>
+    <li>
+      <h2>Lawrence Lek <small>UK</small></h2>
+      <p class="why">The geopolitical world-builder. A decade-long universe of AIs, cars and sentient satellites.</p>
+      <p class="links"><a href="https://www.lawrencelek.com/works/sinofuturism" target="_blank" rel="noopener">Sinofuturism</a><a href="https://www.instagram.com/lawrencelek/" target="_blank" rel="noopener">instagram</a></p>
+    </li>
+    <li>
+      <h2>Alistair Gentry <small>UK</small></h2>
+      <p class="why">The technological trickster. Performance, writing, activism, a pink AI puppet.</p>
+      <p class="links"><a href="https://alistairgentry.net/" target="_blank" rel="noopener">alistairgentry.net</a></p>
+    </li>
+  </ol>
+
+  <section class="dinner">
+    <h3>The Witkacy Dinner</h3>
+    <p>London · 2027</p>
+    <p class="line">One table. Multiple realities.</p>
+    <p class="line">Everyone is simultaneously the researcher and the specimen.</p>
+    <p><a href="https://artbenchmark.org/specimens/010/" target="_blank" rel="noopener">Specimen №10: Reality Became Meme, Meme Became Reality</a></p>
+  </section>
+
+  <div class="end">
+    <p>Easier to build a website than to visit them.</p>
+    <p>Maybe they should visit me.</p>
+    <a class="back" href="../">Back to the multiverse</a>
+  </div>
+  <p class="fine">Suggested by an AI, links checked by another one. Performative memerealism.</p>
+</main>
+</body>
+</html>

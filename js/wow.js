@@ -686,10 +686,65 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     renderer, camera, scene, pickables, nodes: model.nodes, labelFor,
   });
   const pick = (ev) => pickNode(ev.clientX, ev.clientY);
+
+  /* ---------- the rabbit hole: a small portal next to Mars ---------- */
+  const marsNode = model.nodes.find((n) => n.name === 'Mars Robertson');
+  const HOLE = 0xb67bff;
+  const hole = new THREE.Group();
+  const holeHit = new THREE.Mesh(new THREE.SphereGeometry(1.9, 16, 8),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+  const holeRings = [
+    new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.05, 8, 72), new THREE.MeshBasicMaterial({ color: HOLE })),
+    new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.03, 8, 72),
+      new THREE.MeshBasicMaterial({ color: NEON, transparent: true, opacity: 0.6 })),
+  ];
+  holeRings[1].rotation.x = 1.1;
+  const holeGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glow, color: HOLE, transparent: true, opacity: 0.5,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  holeGlow.scale.setScalar(5.5);
+  hole.add(new THREE.Mesh(new THREE.SphereGeometry(0.85, 32, 16), new THREE.MeshBasicMaterial({ color: 0x000000 })),
+    ...holeRings, holeGlow, holeHit);
+  if (marsNode) {
+    hole.position.set(marsNode.pos.x + 4.6, marsNode.pos.y + 2.2, marsNode.pos.z);
+    scene.add(hole);
+  }
+  const holeTip = document.createElement('a');
+  holeTip.className = 'hole-tip';
+  holeTip.href = 'rabbit-hole/';
+  holeTip.hidden = true;
+  holeTip.innerHTML = '<small>24 December 2026</small><b>A rabbit hole to explore</b><span>click to fall in</span>';
+  document.body.append(holeTip);
+  trash.push(holeTip);
+  const holeRay = new THREE.Raycaster();
+  const holeNdc = new THREE.Vector2();
+  const overHole = (x, y) => {
+    if (!marsNode || !editor.hidden) return false;
+    const r = renderer.domElement.getBoundingClientRect();
+    holeNdc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+    holeRay.setFromCamera(holeNdc, camera);
+    return holeRay.intersectObject(holeHit, false).length > 0;
+  };
+  let holeOn = false;
+  const showHole = (on, x, y) => {
+    if (on !== holeOn) {
+      holeOn = on;
+      holeTip.hidden = !on;
+      renderer.domElement.style.cursor = on ? 'pointer' : '';
+    }
+    if (on) {
+      holeTip.style.left = `${Math.min(x + 18, innerWidth - 240)}px`;
+      holeTip.style.top = `${Math.max(y - 70, 8)}px`;
+    }
+  };
+
   let down = null, pointer = null;
   const refreshHover = () => {
     if (!pointer || down || drag) return;
-    noteHover(pickNode(pointer.x, pointer.y));
+    const n = pickNode(pointer.x, pointer.y);
+    noteHover(n);
+    showHole(!n && overHole(pointer.x, pointer.y), pointer.x, pointer.y);
   };
   on(renderer.domElement, 'pointerdown', (ev) => {
     flight = null;
@@ -706,6 +761,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     if (click) {
       const n = pick(ev);
       if (n) select(n);
+      else if (overHole(ev.clientX, ev.clientY)) { location.href = holeTip.href; return; }
       else if (!editClick(ev)) deselect();
     }
     refreshHover();
@@ -717,6 +773,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
   on(renderer.domElement, 'pointerleave', () => {
     pointer = null;
     if (hovered) noteHover(null);
+    showHole(false);
   });
   /* ---------- editor (E): move · size, status, sphere, cigar ----------
      Projects   drag to move; scroll over one to resize (outline thickens).
@@ -1181,6 +1238,9 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
         r.material.opacity = (1 - p) * (1 - p) * 0.55;
       }
     }
+    holeRings[0].rotation.y += dt * 0.9 * motion;
+    holeRings[1].rotation.z += dt * 0.6 * motion;
+    holeGlow.material.opacity = 0.42 + Math.sin(t * 1.3) * 0.12 * motion;
     for (const a of agents) {
       a.t += a.dir * a.speed * dt * motion;
       if (a.t > 1 || a.t < 0) { a.dir *= -1; a.t = THREE.MathUtils.clamp(a.t, 0, 1); }

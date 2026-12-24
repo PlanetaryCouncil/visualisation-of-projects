@@ -374,3 +374,15 @@ body:not(.wow-on) .editor [data-wtool], body:not(.wow-on) .editor .ed-wow-help, 
 .ed-wow-help .sw::before { content: "●"; margin-right: 3px; }
 .sw-active { color: #39ff88; } .sw-back { color: #ffc857; } .sw-dead { color: #ff4d4d; } .sw-done { color: #b67bff; }
 .ed-wow-sel { color: #9fffc8; }
+
+/* the rabbit hole's hover label (wow mode) */
+.hole-tip {
+  position: fixed; z-index: 30; display: grid; gap: 2px; padding: 10px 14px; pointer-events: none;
+  background: rgba(8, 4, 16, .88); border: 1px solid rgba(182, 123, 255, .6); color: #e6d4ff;
+  font-family: var(--display, "Share Tech Mono", monospace); letter-spacing: .12em; text-transform: uppercase;
+  text-decoration: none; box-shadow: 0 0 24px rgba(182, 123, 255, .25);
+}
+.hole-tip[hidden] { display: none; }
+.hole-tip small { font-size: 10px; color: #b67bff; }
+.hole-tip b { font-weight: 400; font-size: 14px; color: #fff; }
+.hole-tip span { font-size: 10px; color: #8f7bb0; }

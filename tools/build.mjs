@@ -139,6 +139,7 @@ ${clusters.map((g) => `## ${g.name}\n\n${g.items.map(entry).join('\n')}`).join('
 
 ## Elsewhere
 
+- [A rabbit hole to explore](${SITE}rabbit-hole/): ten living artists Mars should meet, suggested by an AI
 - [Archive](https://archive.marsrobertson.com/): the previous marsrobertson.com
 `;
 writeFileSync(join(ROOT, 'llms.txt'), llms);
@@ -148,6 +149,7 @@ writeFileSync(join(ROOT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>${SITE}</loc></url>
   <url><loc>${SITE}llms.txt</loc></url>
+  <url><loc>${SITE}rabbit-hole/</loc></url>
 </urlset>
 `);
 writeFileSync(join(ROOT, 'robots.txt'), `User-agent: *
