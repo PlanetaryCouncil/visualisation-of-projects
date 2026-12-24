@@ -1,0 +1,2 @@
+/* Keep the flamingo's sign-up card clear of the WOW / LIST switch. */
+@media (min-width: 821px) { aside[data-pelican-ui] { bottom: 130px; } }
