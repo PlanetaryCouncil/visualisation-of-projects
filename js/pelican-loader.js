@@ -682,13 +682,14 @@ class Mowers extends Ride {
   }
 }
 /* ------------------------------------------------------- the 3D lawnmowers */
-/* The page is the ground. Grass grows through it, the camera drops from flat page to low shot, and the
- * next page lies under the grass. Pass 1 casts four rays per glyph, pass 2 picks the glyph that fits.   */
-const BIRDS = 5, BITS = 40, JOINTS = 11, TALL = .2;
+/* The page is the ground. Grass comes up through it in patches, the camera drops to a low shot, five birds
+ * run in from five directions, fall into line and mow, and only then does the next page show through. Pass 1 casts four rays per glyph, pass 2 picks the glyph that fits.   */
+const BIRDS = 5, BITS = 40, JOINTS = 11, TALL = .2, SEEDS = 8, TURNS = 5;
 const RAYS = `#version 300 es
 precision highp float; precision highp int;
-uniform vec2 uGrid; uniform float uAsp,uSub,uTime,uPage,uLeft,uGrow,uFocal; uniform int uPlanet;
+uniform vec2 uGrid; uniform float uAsp,uSub,uTime,uPage,uLeft,uGrow,uBare,uFocal; uniform int uPlanet;
 uniform vec3 uCam,uRight,uUp,uFwd; uniform vec4 uBird[${BIRDS}]; uniform vec3 uJ[${BIRDS * JOINTS}]; uniform vec4 uBit[${BITS}];
+uniform vec3 uSeed[${SEEDS}]; uniform vec4 uTrail[${BIRDS * TURNS}]; uniform float uJoin[${BIRDS}];   // where grass starts, what was cut on the way in, where each lane begins
 out vec4 outColor;
 const float TALL=${TALL};
 const vec3 KEY=vec3(-.36,.72,.59);
@@ -727,23 +728,32 @@ float map(vec3 p){
 }
 vec2 slab(vec3 ro,vec3 rd,vec3 a,vec3 b){ vec3 i=1./rd,t=(a-ro)*i,u=(b-ro)*i,n=min(t,u),f=max(t,u); return vec2(max(max(n.x,n.y),n.z),min(min(f.x,f.y),f.z)); }
 const vec3 LO=vec3(-.46,-.01,-.27),HI=vec3(1.05,1.62,.27);
+vec3 into(vec3 v,int i){ vec2 h=uBird[i].zw; return vec3(v.x*h.x+v.z*h.y,v.y,v.z*h.x-v.x*h.y); }   // into the bird's own directions
+vec3 back(vec3 v,int i){ vec2 h=uBird[i].zw; return vec3(v.x*h.x-v.z*h.y,v.y,v.z*h.x+v.x*h.y); }
 int laneOf(float z){ return z>1.?-1:int(floor((1.-z)*1.5)); }
 bool inPage(vec2 p){ return uPage>.5&&abs(p.x-uLeft)<uAsp&&abs(p.y)<1.; }
-bool mown(vec2 p){ int l=laneOf(p.y); return l<0||(l<${BIRDS}&&p.x<uBird[l].x+.79); }
+bool mown(vec2 p){
+  int l=laneOf(p.y); if(l<0||(l<${BIRDS}&&p.x>uJoin[l]&&p.x<uBird[l].x+.79)) return true;
+  if(uJoin[0]>-99.) for(int i=0;i<${BIRDS * TURNS};i++){ vec4 s=uTrail[i]; vec2 d=s.zw-s.xy,q=p-s.xy; q-=d*clamp(dot(q,d)/max(dot(d,d),1e-5),0.,1.); if(dot(q,q)<.085) return true; }
+  return false;
+}
+/* when (0 to 1) the change reaches this spot: it spreads from a few places that start one after another */
+float due(vec2 p,float n){ float d=.88,k=.95*inversesqrt(clamp(uAsp,.4,2.)); for(int i=0;i<${SEEDS};i++) d=min(d,uSeed[i].z+length(p-uSeed[i].xy)*k); return d+n*.1; }
 /* height of the grass here. kind: 4 tall, 5 cut, 6 the page itself */
 float turf(vec2 p,out int kind,out float id){
   const float F=20.; vec2 g=p*F, c=floor(g); vec2 key=vec2(mod(c.x,8.*F),c.y); id=hash(key+.5);
   bool cut=mown((c+.5)/F), page=inPage(p); kind=cut?5:4;
-  if(page&&uGrow<0.&&mown(p)){ kind=6; return 0.; }
   vec2 o=vec2(hash(key+7.),hash(key+31.))*.4+.3; o.x+=.16*sin(uTime*3.927+c.x*.35+c.y*.6);
-  float h=(cut?.032:TALL*(.55+.45*id))*(1.-.95*min(1.,length(g-c-o)*1.35));
-  if(page&&uGrow>=0.){ float up=clamp((uGrow*1.7-hash(key+77.)*.7)*2.,0.,1.); h*=up; if(h<.006){ kind=6; return 0.; } }
-  return h;
+  float up=1.;
+  if(uGrow<1.) up=clamp((uGrow*1.2-due(p,hash(key+77.)))*4.,0.,1.);
+  else if(page&&uBare>0.) up=1.-clamp((uBare*1.5-due(p,hash(key+77.))-(cut?0.:.3))*6.,0.,1.);
+  if(up<=0.){ if(page) kind=6; return 0.; }
+  return (cut?.032:TALL*(.55+.45*id))*(1.-.95*min(1.,length(g-c-o)*1.35))*up;
 }
 float shade(vec3 p){                                       // the birds' shadow on the ground
   float s=1.;
-  for(int i=0;i<${BIRDS};i++){ vec3 o=p-vec3(uBird[i].x,0.,uBird[i].y); vec2 t=slab(o,KEY,LO,HI); if(t.y<max(t.x,0.)) continue;
-    bird=i; float d=max(t.x,.02); for(int k=0;k<14;k++){ float e=map(o+KEY*d); s=min(s,9.*e/max(d,.15)); d+=clamp(e,.03,.16); if(s<.02||d>t.y) break; } }
+  for(int i=0;i<${BIRDS};i++){ vec3 o=into(p-vec3(uBird[i].x,0.,uBird[i].y),i),key=into(KEY,i); vec2 t=slab(o,key,LO,HI); if(t.y<max(t.x,0.)) continue;
+    bird=i; float d=max(t.x,.02); for(int k=0;k<14;k++){ float e=map(o+key*d); s=min(s,9.*e/max(d,.15)); d+=clamp(e,.03,.16); if(s<.02||d>t.y) break; } }
   return .3+.7*clamp(s,0.,1.);
 }
 vec3 glow(){ return uPlanet==2?vec3(.42,.72,1.):uPlanet==1?vec3(1.,.46,.24):vec3(1.,.72,.3); }
@@ -765,11 +775,11 @@ void main(){
   vec2 uv=gl_FragCoord.xy/(uGrid*uSub), sc=vec2((uv.x*2.-1.)*uAsp,1.-uv.y*2.);
   vec3 rd=normalize(uFwd*uFocal+uRight*sc.x+uUp*sc.y), ro=uCam, col; float T=60.; int M=0,obj=0;
   /* birds */
-  for(int i=0;i<${BIRDS};i++){ vec3 o=ro-vec3(uBird[i].x,0.,uBird[i].y); vec2 t=slab(o,rd,LO,HI); t.x=max(t.x,0.); if(t.y<t.x||t.x>T) continue;
-    bird=i; float d=t.x; for(int k=0;k<56;k++){ float e=map(o+rd*d); if(e<.0022*max(1.,d*.35)){ if(d<T){ T=d; M=mat; obj=i+1; } break; } d+=e*.92; if(d>t.y) break; } }
+  for(int i=0;i<${BIRDS};i++){ vec3 o=into(ro-vec3(uBird[i].x,0.,uBird[i].y),i),v=into(rd,i); vec2 t=slab(o,v,LO,HI); t.x=max(t.x,0.); if(t.y<t.x||t.x>T) continue;
+    bird=i; float d=t.x; for(int k=0;k<56;k++){ float e=map(o+v*d); if(e<.0022*max(1.,d*.35)){ if(d<T){ T=d; M=mat; obj=i+1; } break; } d+=e*.92; if(d>t.y) break; } }
   vec3 N=vec3(0,1,0);
-  if(obj>0){ bird=obj-1; int keep=M; vec3 p=ro+rd*T-vec3(uBird[bird].x,0.,uBird[bird].y); N=vec3(0);
-    for(int i=0;i<4;i++){ vec3 e=.5773*(2.*vec3(((i+3)>>1)&1,(i>>1)&1,i&1)-1.); N+=e*map(p+e*.0025); } N=normalize(N); M=keep;
+  if(obj>0){ bird=obj-1; int keep=M; vec3 p=into(ro+rd*T-vec3(uBird[bird].x,0.,uBird[bird].y),bird); N=vec3(0);
+    for(int i=0;i<4;i++){ vec3 e=.5773*(2.*vec3(((i+3)>>1)&1,(i>>1)&1,i&1)-1.); N+=e*map(p+e*.0025); } N=back(normalize(N),bird); M=keep;
     vec3 deck=bird==0?vec3(1.,.16,.2):bird==1?vec3(.1,.85,.95):bird==2?vec3(1.,.72,.1):bird==3?vec3(.62,.4,1.):vec3(1.,.42,.12);
     vec3 a=M==7?vec3(1.,.36,.62):M==8?vec3(.95,.17,.47):M==9?vec3(.13,.1,.2):M==10?vec3(1.,.9,.74):M==11?vec3(1.,.42,.62):M==12?vec3(1.,.83,.4):M==13?(bird==0?vec3(.1,.9,.85):vec3(1.,.85,.15)):M==14?deck:M==15?vec3(.2,.2,.3):M==16?vec3(.8,.85,.95):M==19?vec3(1.):vec3(.75,.24,.45);
     if(M==7) a=mix(a,vec3(1.,.66,.8),smoothstep(.75,1.1,p.y)*.35);
@@ -788,7 +798,7 @@ void main(){
       if(!hit){ t=t0+len; p=ro+rd*t; turf(p.xz,kind,id); }
       if(t<T){ T=t; obj=0; M=kind; float s=shade(p+vec3(0,.01,0));
         if(kind==6) col=vec3(s);
-        else { float tip=kind==4?clamp(p.y/TALL,0.,1.):.42; int l=laneOf(p.z);
+        else { float tip=kind==4?max(clamp(p.y/TALL,0.,1.),.62*smoothstep(0.,.3,1.-uGrow)):.42; int l=laneOf(p.z);
           col=kind==4?mix(vec3(.02,.12,.06),mix(vec3(.2,.78,.24),vec3(.72,.98,.3),id),tip*tip*1.25+.04):vec3(.10,.40,.17)*((l&1)==0?1.15:.72)*(.6+.7*id);
           if(kind==4&&id>.972){ col=fract(id*991.)>.5?vec3(1.):vec3(1.,.85,.2); M=12; }
           col=col*(.35+.75*s)+glow()*tip*tip*(kind==4?.16:.05); col*=exp(-max(t-3.2,0.)*.22); } }
@@ -837,7 +847,11 @@ const step01 = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k
 const mouse = [0, 0]; addEventListener('pointermove', e => { mouse[0] = e.clientX / innerWidth * 2 - 1; mouse[1] = e.clientY / innerHeight * 2 - 1; }, { passive: true });
 class Lawn3D {
   static bg = [5, 9, 14];
-  static leave = 3000; static arrive = 4600;
+  static leave = 4600; static arrive = 3200; static hold = 7900;     // hold: the page never shows before this
+  static grown = 2.6; static line = 4.4;                              // seconds: grass is up, last bird is in line
+  /* start (from the spot where it falls into line), first direction, moment it is in line, seconds it takes to get there */
+  static ways = [[-2.3, 2, 1.2, -.9, 3.7, 1.5], [3.4, -.3, -2.6, -.3, 4.1, 1.7], [-3.6, .2, 1.5, -.2, 3.4, 1.3], [3, -2.4, -2.2, -.2, 4.4, 1.7], [-.6, -4, -.2, 1.6, 3.9, 1.6]];
+  static seeds = [[-.62, .45], [.7, -.5], [.12, .75], [-.25, -.65], [.82, .55], [-.9, -.35], [.3, -.05], [-.35, .1]];
   static lanes = [2 / 3, 0, -2 / 3, -4 / 3, -2]; static stagger = [-.5, .62, -.2, .95, .2];
   constructor(engine, W, H, planet, sign) {
     const gl = engine.gl; this.e = engine; this.planet = planet; this.asp = engine.cols * engine.cw / (engine.rows * engine.ch);
@@ -845,6 +859,21 @@ class Lawn3D {
     this.fbo = gl.createFramebuffer(); this.scene = gl.createTexture(); this.sharp(2);
     this.source = { tex: engine.texture(new Uint8Array([...Lawn3D.bg, 255]), 1, 1), chars: Ride.prototype.sign.call({ e: engine, by: 'flamingos are mowing the way to ' }, sign), bg: Lawn3D.bg, motion: 0 };
     this.look = [0, 0]; this.slow = 0;
+    this.ways = Lawn3D.ways.map(([x, z, vx, vz, at, secs], i) => {      // the way in, measured so that a bird can walk it at any pace
+      const X = at + Lawn3D.stagger[i], Z = Lawn3D.lanes[i], p = [[X + x, Z + z], [X + x + vx, Z + z + vz], [X - 1.5, Z], [X, Z]], pts = []; let len = 0;
+      for (let k = 0; k <= 48; k++) {
+        const a = k / 48, b = 1 - a, w = [b * b * b, 3 * b * b * a, 3 * b * a * a, a * a * a], v = [0, 1].map(j => p.reduce((s, q, n) => s + q[j] * w[n], 0));
+        if (k) len += Math.hypot(v[0] - pts[k - 1][0], v[1] - pts[k - 1][1]); pts.push([...v, len]);
+      }
+      return { at, secs, len, pts, X };
+    });
+  }
+  along({ pts, len, X }, i, s) {      // x, z and heading after s units
+    if (s >= len) return [X + s - len, Lawn3D.lanes[i], 1, 0];
+    let k = 1; while (k < 48 && pts[k][2] < s) k++;
+    const a = pts[k - 1], b = pts[k], c = pts[Math.min(48, k + 1)], z = pts[Math.max(0, k - 2)], f = (s - a[2]) / (b[2] - a[2]), n = (u, v) => { const d = Math.hypot(v[0] - u[0], v[1] - u[1]); return [(v[0] - u[0]) / d, (v[1] - u[1]) / d]; };
+    const g = n(z, b), h = n(a, c), dx = g[0] + (h[0] - g[0]) * f, dz = g[1] + (h[1] - g[1]) * f, d = Math.hypot(dx, dz);
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, dx / d, dz / d];
   }
   program(frag) {
     const { gl } = this.e, p = gl.createProgram(), u = {};
@@ -872,29 +901,40 @@ class Lawn3D {
     return out;
   }
   paint(t, X, phase = 0, u = 0) {
-    const { asp } = this, q = u < .5 ? Math.sqrt(u / 2) : 1 - Math.sqrt((1 - u) / 2), off = Lawn3D.stagger, near = off.slice(0, 3), T = Lawn3D.arrive / 1000 / cfg.speed;
-    let P = t, left = 0, page = 0, grow = -1, flat = 0, show = 1;        // the gang walks one unit a second
-    if (phase === 1) {
-      left = Lawn3D.leave / 1000 / cfg.speed; page = 1; grow = clamp((q - .12) / .5, 0, 1); flat = 1 - step01(.12, .92, q); show = clamp(q / .1, 0, 1) * 1.01;
-    } else if (phase === 2 && u > 0) {                                   // a page is ready: hurry across it
-      this.t1 ??= t; const far = Math.max(T, asp * 2 + Math.max(...near) - Math.min(...near) + 1.9);
-      P = this.t1 + T * q + (far - T) * step01(0, .92, q); page = 1; left = this.t1 + Math.max(...near) + .95 + asp; flat = step01(.16, .8, q); show = 1.01 * (1 - clamp((q - .88) / .12, 0, 1));
+    if (phase) t *= cfg.speed;
+    const { asp } = this, q = u < .5 ? Math.sqrt(u / 2) : 1 - Math.sqrt((1 - u) / 2), off = Lawn3D.stagger, { grown, line } = Lawn3D, T = Lawn3D.arrive / 1000, home = line + .42;
+    let P = t, Q = phase ? -smin(-t, -line, 1) : t, left = home, page = 0, bare = 0, flat = 0, show = 1;        // the gang walks one unit a second, the camera waits for it
+    const grow = phase ? clamp(t / grown, 0, 1) : 1;
+    if (phase) flat = 1 - step01(1.6, 3.5, t);
+    if (phase === 1) { page = +(t < grown); show = clamp(t / .3, 0, 1) * 1.01; }
+    else if (phase === 2 && u > 0) {                                     // mown long enough: the page comes through and the gang walks off it
+      this.t1 ??= t; left = this.t1 + .3 - asp * .6; page = 1; bare = clamp(q / .62, 0, 1);
+      P += Math.max(0, 1.5 + asp * .4 - T * .7) * step01(0, .8, q); Q = P + (left - .42 - P) * step01(0, .5, q); flat = step01(.12, .72, q); show = 1.01 * (1 - clamp((q - .86) / .14, 0, 1));
     }
     const w = t * Math.PI / 4, free = 1 - flat, F = this.F = 3;
     if (!phase || phase === 2) for (const i of [0, 1]) this.look[i] += (mouse[i] - this.look[i]) * .06;
     const lerp = (a, b) => a + (b - a) * flat, el = lerp((asp < 1 ? .40 : .17) + .09 * Math.sin(w + 1) - this.look[1] * .06, Math.PI / 2), az = (.30 + .42 * Math.sin(w) + this.look[0] * .22) * free, d = lerp(Math.max(F * 1.12, F * .80 / asp), F);
-    const at = [lerp(P + .42, left), lerp(asp < 1 ? .3 : .56, 0), lerp(asp < 1 ? -.1 : .2, 0)], ce = Math.cos(el), se = Math.sin(el), ca = Math.cos(az), sa = Math.sin(az), dir = [ce * sa, se, ce * ca];
+    const at = [lerp(Q + .42, left), lerp(asp < 1 ? .3 : .56, 0), lerp(asp < 1 ? -.1 : .2, 0)], ce = Math.cos(el), se = Math.sin(el), ca = Math.cos(az), sa = Math.sin(az), dir = [ce * sa, se, ce * ca];
     this.cam = at.map((v, i) => v + dir[i] * d); this.fwd = dir.map(v => -v); this.right = [ca, 0, -sa]; this.up = [-se * sa, ce, -se * ca];
-    this.birds = off.flatMap((o, i) => [P + o, Lawn3D.lanes[i], 0, 0]);
-    this.joints = off.flatMap((o, i) => { const j = this.pose(P + o, i), idle = Math.sin(w * (i % 2 ? 2 : 1) + i * 2); j[10] = [clamp(this.look[0] * -.3 + .28 * idle - (i % 2 ? .25 : .5) * step01(.2, .9, Math.sin(w + i)), -.9, .6), this.look[1] * -.2, 0]; return j.flat(); });
+    this.seeds = Lawn3D.seeds.flatMap(([x, z], i) => [left + x * asp, z, i * (bare ? .05 : .1)]);
+    this.trail = []; this.join = [];
+    const walk = off.map((o, i) => {                                     // each bird: x, z, heading, units walked
+      const way = this.ways[i]; if (!phase) { this.join.push(-100); this.trail.push(...Array(TURNS * 4).fill(-100)); return [P + o, Lawn3D.lanes[i], 1, 0, P + o]; }
+      const wait = way.at - t, s = wait > 0 ? way.len - wait - (way.len - way.secs) * (wait / way.secs) ** 2 : way.len + P - way.at;   // runs in, slows to walking pace
+      const cut = k => { const [x, z, dx, dz] = this.along(way, i, clamp(Math.min(s, way.len * k / TURNS), 0, way.len)); return [x + dx * .55, z + dz * .55]; };
+      this.join.push(way.X + .5); for (let k = 0; k < TURNS; k++) this.trail.push(...(wait < way.secs ? [...cut(k), ...cut(k + 1)] : [-100, -100, -100, -100]));
+      return wait >= way.secs ? [-100, 0, 1, 0, 0] : [...this.along(way, i, s), way.X + s - way.len];
+    });
+    this.birds = walk.flatMap(b => b.slice(0, 4));
+    this.joints = walk.flatMap((b, i) => { const j = this.pose(b[4], i), idle = Math.sin(w * (i % 2 ? 2 : 1) + i * 2); j[10] = [clamp(this.look[0] * -.3 + .28 * idle - (i % 2 ? .25 : .5) * step01(.2, .9, Math.sin(w + i)), -.9, .6), this.look[1] * -.2, 0]; return j.flat(); });
     this.bits = [];
     for (let i = 0; i < BIRDS; i++) for (let k = 0; k < 8; k++) {        // six clippings and two puffs of smoke each
       const id = i * 8 + k, smoke = k > 5, a = ((t * (smoke ? .75 : 1.25) + rand(id)) % 1 + 1) % 1, side = k % 2 ? 1 : -1;
-      const wx = P + off[i] + (smoke ? .93 - a * .35 : .55 - a * (.5 + .5 * rand(id + 60))), wy = smoke ? .3 + a * .42 : .12 + Math.sin(a * Math.PI) * (.22 + .4 * rand(id + 90)), wz = Lawn3D.lanes[i] + (smoke ? .1 : side * (.16 + a * .22 * rand(id + 30)));
+      const [bx, bz, hx, hz] = walk[i], fx = (smoke ? .93 - a * .35 : .55 - a * (.5 + .5 * rand(id + 60))), wy = smoke ? .3 + a * .42 : .12 + Math.sin(a * Math.PI) * (.22 + .4 * rand(id + 90)), fz = smoke ? .1 : side * (.16 + a * .22 * rand(id + 30)), wx = bx + fx * hx - fz * hz, wz = bz + fx * hz + fz * hx;
       const v = [wx - this.cam[0], wy - this.cam[1], wz - this.cam[2]], dot = b => v[0] * b[0] + v[1] * b[1] + v[2] * b[2], z = dot(this.fwd);
       this.bits.push(dot(this.right) * F / z, dot(this.up) * F / z, Math.hypot(...v), z < .3 ? 0 : (smoke ? .018 + a * .04 : .017) * F / z);
     }
-    Object.assign(this, { t, page, left, grow, show, text: phase === 1 ? q > .8 : phase === 2 ? u === 0 || q < .1 : 1 });
+    Object.assign(this, { t, page, left, grow, bare, show, text: !phase || (t > line - .6 && q * (phase - 1) < .06) });
   }
   draw() {
     const { e, sub, asp } = this, { gl, atlas } = e, s = e.state.a?.chars ? e.state.a : this.source, now = performance.now();
@@ -903,8 +943,8 @@ class Lawn3D {
     this.last = now;
     const use = ({ p, u }, one, two, three) => { gl.useProgram(p); for (const k in one) gl.uniform1f(u[k], one[k]); for (const k in two) gl.uniform2f(u[k], ...two[k]); for (const k in three) gl.uniform3f(u[k], ...three[k]); return u; };
     const one = { uAsp: asp, uSub: this.sub, uFocal: this.F, uLeft: this.left, uTime: this.t }, cam = { uCam: this.cam, uRight: this.right, uUp: this.up, uFwd: this.fwd };
-    let u = use(this.rays, { ...one, uPage: this.page, uGrow: this.grow }, { uGrid: [e.cols, e.rows] }, cam);
-    gl.uniform1i(u.uPlanet, this.planet); gl.uniform4fv(u.uBird, this.birds); gl.uniform3fv(u.uJ, this.joints); gl.uniform4fv(u.uBit, this.bits);
+    let u = use(this.rays, { ...one, uPage: this.page, uGrow: this.grow, uBare: this.bare }, { uGrid: [e.cols, e.rows] }, cam);
+    gl.uniform1i(u.uPlanet, this.planet); gl.uniform4fv(u.uBird, this.birds); gl.uniform3fv(u.uJ, this.joints); gl.uniform4fv(u.uBit, this.bits); gl.uniform3fv(u.uSeed, this.seeds); gl.uniform4fv(u.uTrail, this.trail); gl.uniform1fv(u.uJoin, this.join);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo); gl.viewport(0, 0, e.cols * this.sub, e.rows * this.sub); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, e.canvas.width, e.canvas.height);
     u = use(this.type, { ...one, uShow: this.show, uText: +this.text }, { uGrid: [e.cols, e.rows], uCell: e.px, uSize: [e.canvas.width, e.canvas.height] }, cam);
@@ -947,6 +987,7 @@ class Curtain {                       // full-window overlay
     }
     r?.draw ? r.draw() : this.engine.draw();
   }
+  begin() { this.frame(); const g = this.engine.gl; g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); this.t0 = Date.now(); }   // the story starts once the graphics are built, however long that took
   run() { const f = () => { if (this.alive) { this.frame(); requestAnimationFrame(f); } }; f(); }
   tween(key, a, b, ms) {              // timer-backed, so a background tab cannot get stuck
     ms /= cfg.speed; const start = performance.now(), s = this.s; s[key] = a;
@@ -979,7 +1020,7 @@ async function go(url, from) {
     if (cfg.ride) {
       const planet = Math.max(0, PLANETS.indexOf(cfg.rideTo));
       const kind = kindOf(cfg.ride);
-      s.a = page; s.ride = 1; c.mount(kind, planet, url.host);
+      s.a = page; s.ride = 1; c.mount(kind, planet, url.host); c.begin();
       c.run(); emit('leave', { url: url.href });
       await c.tween('u', 0, 1, KINDS[kind].leave);
       if (!c.alive) return;
@@ -1015,7 +1056,7 @@ async function arrive(frame, anchor) {
     const e = c.engine, s = c.s, ride = frame?.ride, base = ride ? KINDS[frame.kind].bg : frame ? frame.bg : rgba(cfg.bg).slice(0, 3);
     root.style.setProperty('background', `rgb(${base})`, 'important');
     s.cover = 1; s.flip = 1;
-    if (ride) { s.ride = 2; c.mount(frame.kind, frame.planet, location.host); }
+    if (ride) { s.ride = 2; c.mount(frame.kind, frame.planet, location.host); if (frame.fresh) c.begin(); }
     else {
     s.tint = frame ? frame.tint : cfg.tint && rgba(cfg.tint).slice(0, 3);
     if (frame) s.origin = frame.origin;
@@ -1039,7 +1080,7 @@ async function arrive(frame, anchor) {
       while (!document.querySelector(cfg.wait) && performance.now() - start < cfg.maxWait) await new Promise(r => setTimeout(r, 60));
     } catch (e) { console.warn(e); }
     if (!document.body) await new Promise(r => addEventListener('DOMContentLoaded', r, { once: true }));
-    const held = performance.now() - start, min = ride ? 700 : frame ? 250 : 1900;
+    const held = performance.now() - start, min = ride ? Math.max(700, (KINDS[frame.kind].hold || 0) / cfg.speed - (Date.now() - c.t0) + held) : frame ? 250 : 1900;
     if (held < min) await new Promise(r => setTimeout(r, min - held));
     root.style.removeProperty('background');
     if (anchor) { let id = anchor; try { id = decodeURIComponent(anchor); } catch {} document.getElementById(id)?.scrollIntoView({ behavior: 'instant' }); }
@@ -1207,6 +1248,6 @@ if (playing) arrive(hand.frame, hand.anchor);
 else {
   if (hand?.anchor) addEventListener('DOMContentLoaded', () => { let id = hand.anchor; try { id = decodeURIComponent(id); } catch {} document.getElementById(id)?.scrollIntoView(); }, { once: true });
   if (!reduced() && (cfg.intro || picked) && (cfg.image || cfg.ride) && document.readyState === 'loading')
-    arrive(cfg.ride ? { ride: true, cell: cfg.cell || cellSize(innerWidth, kindOf(cfg.ride)), t0: Date.now(), planet: Math.max(0, PLANETS.indexOf(cfg.rideHere || cfg.rideTo)), kind: kindOf(cfg.ride) } : null, hand?.anchor);
+    arrive(cfg.ride ? { ride: true, fresh: true, cell: cfg.cell || cellSize(innerWidth, kindOf(cfg.ride)), t0: Date.now(), planet: Math.max(0, PLANETS.indexOf(cfg.rideHere || cfg.rideTo)), kind: kindOf(cfg.ride) } : null, hand?.anchor);
 }
 })();
