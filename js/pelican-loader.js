@@ -95,13 +95,22 @@ Look look(sampler2D T, sampler2D C, vec3 bg, float let, float mot, vec2 cell){
 
 /* The rider: A is the page as letters, B is the road. uRide 1 = leaving, 2 = arriving. */
 vec4 rider(vec2 c){ return texture(uR,(c+.5)/uGrid); }
+/* The lawn (uDown 2): B's own alpha says where grass stands. A thin edge shows the page as letters. */
+float lawn(vec2 cell, vec2 uv, float n, out Look o, out float hot){
+  float a=texture(uB,uv).a; hot=0.;
+  if(a>.6){ o=look(uB,uCB,uBgB,0.,0.,cell); return 1.; }
+  o=look(uA,uCA,uBgA,uLetA,0.,cell);
+  if(a<.12) return 0.;
+  hot=step(.55,n); return 1.;
+}
 float ride(vec2 cell, vec2 uv, float n, out Look o, out float hot){
   bool leave=uRide<1.5; float alpha=1.; hot=0.;
   vec2 q=uDown>.5?uv.yx:uv;                                // q.x runs along the direction of travel
   float d=uFront-(q.x+(n-.5)*.11+.018*sin(q.y*9.+uTime*3.));
   bool page=d>0. && d<(leave?.17:.23);
   if(page) o=look(uA,uCA,uBgA,uLetA,0.,cell); else o=look(uB,uCB,uBgB,0.,0.,cell);
-  if(d<=0.) alpha=leave?0.:1.;
+  if(uDown>1.5) alpha=lawn(cell,uv,n,o,hot);
+  else if(d<=0.) alpha=leave?0.:1.;
   else if(d<.05){ hot=1.; if(leave) alpha=smoothstep(0.,.03,d); }
   else if(d>.17){ if(leave) hot=d<.23?1.:0.; else { hot=d<.23?1.:0.; alpha=1.-smoothstep(.18,.23,d); } }
   vec4 r=rider(cell);
@@ -387,7 +396,7 @@ function encode(f) {
   return ['1', f.w, f.h, f.cell, Math.round(f.t0), ...f.origin.map(v => Math.round(clamp(v, 0, 1) * 1000)), f.motion, hex(f.bg), f.tint ? hex(f.tint) : 'x', f.data].join('.');
 }
 function decode(str) {
-  const ride = /^2\.(\d{1,2})\.(\d{13})\.([0-2])\.([01])$/.exec(str);
+  const ride = /^2\.(\d{1,2})\.(\d{13})\.([0-2])\.([0-3])$/.exec(str);
   if (ride) { const [cell, t0, planet, kind] = ride.slice(1).map(Number); return cell < 4 || cell > 40 || Math.abs(Date.now() - t0) > 120000 ? null : { ride: true, cell, t0, planet, kind }; }
   const m = /^1\.(\d{1,3})\.(\d{1,3})\.(\d{1,2})\.(\d{13})\.(\d{1,4})\.(\d{1,4})\.(\d)\.([0-9a-f]{6})\.([0-9a-f]{6}|x)\.([\w-]+)$/.exec(str);
   if (!m) return null;
@@ -408,7 +417,8 @@ function takeHandoff() {              // read and remove our part of the URL
 /* ---------------------------------------------------------------- the ride */
 /* Everything here is a pure function of the shared clock, so two websites
  * draw the same turn of the same pedal without exchanging a picture.        */
-const RIDES = ['pelican', 'flamingo'], PLANETS = ['sun', 'mars', 'earth'], NIGHT = [10, 13, 28], SPEED = 620;   // SPEED: bike units per second
+const RIDES = ['pelican', 'flamingo', 'lawnmower', 'bicycle'], PLANETS = ['sun', 'mars', 'earth'], NIGHT = [10, 13, 28], SPEED = 620;   // SPEED: bike units per second
+const TITLES = ['Glad you made it.', 'Glad you made it down.', 'Freshly mown.', 'Glad you made it.'];
 class Ride {
   static bg = NIGHT;
   constructor(engine, W, H, planet, sign) {
@@ -419,7 +429,7 @@ class Ride {
     this.back = mk(); this.fore = mk();
     this.source = { tex: engine.texture(this.back.canvas), chars: this.sign(sign), bg: this.constructor.bg, motion: 0 };
     engine.state.rider = engine.texture(this.fore.canvas); engine.state.b = this.source;
-    engine.state.down = this.down ? 1 : 0;
+    engine.state.down = +this.down || 0;
   }
   free() { this.e.release(this.source); this.e.gl.deleteTexture(this.e.state.rider); }
   size() {                            // k: drawing units -> CSS px. gap: middle of the rider to its trailing edge
@@ -472,13 +482,20 @@ class Ride {
       const kx = (hx + fx) / 2 + dy / q * h, ky = (hy + fy) / 2 - dx / q * h;
       line('#8791b5', 12, 752, 652, fx, fy); line(c, 25, hx, hy, kx, ky, fx, fy); line(foot, 23, fx - 16, fy + 4, fx + 36, fy + 6);
     };
-    leg(crank + Math.PI, '#b5601c', '#b5601c');
+    leg(crank + Math.PI, this.legs[0], this.legs[0]);
     for (const cx of [560, 1010]) {
       for (let i = 0; i < 3; i++) { const a = roll + i * TAU / 6; line('#7f8aa8', 9, cx - Math.cos(a) * 125, 650 - Math.sin(a) * 125, cx + Math.cos(a) * 125, 650 + Math.sin(a) * 125); }
       x.strokeStyle = '#eef2ff'; x.lineWidth = 21; x.beginPath(); x.arc(cx, 650, 126, 0, TAU); x.stroke();
     }
     line('#2fe0cf', 22, 560, 650, 670, 490, 935, 490, 752, 652, 560, 650); line('#2fe0cf', 22, 670, 490, 752, 652); line('#2fe0cf', 22, 1010, 650, 920, 425, 985, 425);
     x.save(); x.translate(0, bob);
+    this.cyclist(x, line, t, crank, bob);
+    x.restore();
+    leg(crank, this.legs[1], this.legs[1]);
+    x.restore();
+  }
+  get legs() { return ['#b5601c', '#ff9a2e']; }
+  cyclist(x, line, t, crank, bob) {
     const flap = i => Math.sin(t * 13 - i * 1.1) * (8 + i * 9);
     line('#ff3b52', 30, 800, 318, 730, 300 + flap(1), 660, 290 + flap(2), 585, 285 + flap(3));
     x.fillStyle = '#f7f4ea'; x.fill(new Path2D('M430 330C520 260 720 250 800 330C850 390 800 470 690 470C580 470 500 420 400 400Z'));
@@ -492,13 +509,31 @@ class Ride {
     x.fillStyle = '#ffd84a'; x.fill(new Path2D('M908 158L1195 234L1182 256L900 208Z'));
     x.fillStyle = '#0a0d1c'; x.beginPath(); x.arc(880, 172, 15, 0, 7); x.fill();
     line('#ff3b52', 34, 800, 305, 868, 320);
-    x.restore();
-    leg(crank, '#ff9a2e', '#ff9a2e');
-    x.restore();
   }
 }
 /* A flamingo skiing down the screen. Everything repeats on RUN seconds, so exports loop cleanly. */
 const RUN = 8, turn = (t, n) => Math.sin(t * n * Math.PI * 2 / RUN), turnC = (t, n) => Math.cos(t * n * Math.PI * 2 / RUN);
+/* Body, neck and head, shared by every flamingo. Feet at 0,0, hip at -6,-330, looking right. */
+function flamingo(x, line, wing, nod, flap, hand, hat) {
+  const scarf = hat === 'goggles' ? '#38e0cf' : '#ffd84a';
+  x.fillStyle = '#ff5fa6'; x.fill(new Path2D('M-190 -440C-120 -510 60 -520 118 -430C130 -350 40 -300 -50 -312C-120 -322 -150 -380 -205 -385Z'));
+  x.save(); x.translate(60, -440); x.rotate(wing); x.translate(-60, 440);
+  x.fillStyle = '#d92f7f'; x.fill(new Path2D('M-165 -432C-90 -470 20 -470 62 -415C20 -365 -70 -355 -175 -400Z')); x.restore();
+  line('#ff5fa6', 30, 50, -410, ...hand);
+  x.strokeStyle = '#ff7ab6'; x.lineWidth = 46; x.stroke(new Path2D(`M88 -432C215 -470 20 -${570 + nod} 72 -${655 + nod}C98 -${712 + nod} 160 -${712 + nod} 172 -${672 + nod}`));
+  line(scarf, 30, 92, -520, 40, -532 - flap(1), -30, -528 - flap(2), -105, -540 - flap(3));
+  x.save(); x.translate(0, -nod);
+  x.fillStyle = '#ff7ab6'; x.beginPath(); x.arc(160, -672, 45, 0, 7); x.fill();
+  x.fillStyle = '#fff0e4'; x.fill(new Path2D('M190 -706C245 -700 272 -668 268 -628L214 -636Z'));
+  x.fillStyle = '#5b4a86'; x.fill(new Path2D('M216 -640L272 -634C274 -596 256 -572 236 -562C236 -592 228 -616 216 -640Z'));
+  if (hat === 'goggles') line(scarf, 32, 118, -692, 178, -690);
+  else {
+    x.fillStyle = '#1d0626'; x.beginPath(); x.arc(176, -676, 12, 0, 7); x.fill();
+    if (hat === 'straw') { line('#ffe08a', 24, 50, -712, 262, -712); x.fillStyle = '#ffe08a'; x.fillRect(96, -782, 124, 70); line('#ff3b52', 18, 100, -734, 216, -734); }
+    else { x.fillStyle = '#2fe0cf'; x.beginPath(); x.arc(158, -700, 58, Math.PI, 0); x.fill(); line('#2fe0cf', 16, 100, -700, 216, -700); }
+  }
+  x.restore();
+}
 const rand = n => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 class Flamingo extends Ride {
   static bg = [24, 9, 38];
@@ -550,28 +585,113 @@ class Flamingo extends Ride {
     line('#ffd84a', 21, -210, 6, 190, 6, 232, -24); line('#ff6fae', 23, -6, hip, 82, -178 + squat * .4, 24, -6);
     x.translate(0, squat);
     line('#d6def5', 11, 95, -385, -120, -150 - squat);      // pole
-    x.fillStyle = '#ff5fa6'; x.fill(new Path2D('M-190 -440C-120 -510 60 -520 118 -430C130 -350 40 -300 -50 -312C-120 -322 -150 -380 -205 -385Z'));
-    x.save(); x.translate(60, -440); x.rotate(turn(t, 6) * .06); x.translate(-60, 440);
-    x.fillStyle = '#d92f7f'; x.fill(new Path2D('M-165 -432C-90 -470 20 -470 62 -415C20 -365 -70 -355 -175 -400Z')); x.restore();
-    line('#ff5fa6', 30, 50, -410, 105, -372);
-    const nod = turnC(t, 4) * 9;
-    curve('#ff7ab6', 46, `M88 -432C215 -470 20 -${570 + nod} 72 -${655 + nod}C98 -${712 + nod} 160 -${712 + nod} 172 -${672 + nod}`);
-    line('#38e0cf', 30, 92, -520, 40, -532 - flap(1), -30, -528 - flap(2), -105, -540 - flap(3));
-    x.translate(0, -nod);
-    x.fillStyle = '#ff7ab6'; x.beginPath(); x.arc(160, -672, 45, 0, TAU); x.fill();
-    x.fillStyle = '#fff0e4'; x.fill(new Path2D('M190 -706C245 -700 272 -668 268 -628L214 -636Z'));
-    x.fillStyle = '#5b4a86'; x.fill(new Path2D('M216 -640L272 -634C274 -596 256 -572 236 -562C236 -592 228 -616 216 -640Z'));
-    line('#38e0cf', 32, 118, -692, 178, -690);              // goggles
+    flamingo(x, line, turn(t, 6) * .06, turnC(t, 4) * 9, flap, [105, -372], 'goggles');
     x.restore();
   }
 }
-const newRide = (kind, ...a) => new (kind === 1 ? Flamingo : Ride)(...a);
+class Cyclist extends Ride {
+  get by() { return 'cycling with a flamingo to '; }
+  get legs() { return ['#c23a78', '#ff6fae']; }
+  cyclist(x, line, t, crank, bob) {
+    x.translate(694, 785);
+    flamingo(x, line, Math.sin(t * 6) * .05, Math.sin(crank * 2 + 1) * 10, i => Math.sin(t * 13 - i * 1.1) * (8 + i * 7), [245, -360 - bob], 'helmet');
+  }
+}
+/* A gang of flamingos mowing. Grass covers the old page, and the next page is underneath. */
+class Mowers extends Ride {
+  static bg = [6, 26, 14];
+  get down() { return 2; }
+  get by() { return 'flamingos are mowing the way to '; }
+  size() {
+    const { W, H } = this, k = this.k = Math.min(.42 * H / 730, .84 * W / 880), tall = 800 * k;
+    this.n = 1 + clamp(Math.round((H - tall) / ((W < 1400 * k ? 640 : 480) * k)), 1, 5); this.lane = (H - tall) / (this.n - 1); this.first = tall;
+    this.gap = 420 * k / W; this.v = 380 * k; this.tile = this.v * RUN;
+    this.grass = [this.turf(true), this.turf(false)];
+  }
+  turf(tall) {                        // one strip of lawn that repeats sideways
+    const { k, tile } = this, h = Math.max(this.lane, this.first) + 90 * k, z = 2 / this.e.cw, c = document.createElement('canvas'), x = c.getContext('2d');
+    c.width = Math.ceil(tile * z); c.height = Math.ceil(h * z); x.scale(c.width / tile, c.height / h);
+    x.fillStyle = tall ? '#1c7a33' : '#17572a'; x.fillRect(0, 60 * k, tile, h); x.lineCap = 'round';
+    const rows = Math.ceil(h / (34 * k)), per = Math.ceil(tile / (17 * k));
+    for (let j = 0; j < rows; j++) for (let i = 0; i < per; i++) {
+      const id = j * per + i, y = 90 * k + j * 34 * k, px = (i + rand(id)) / per * tile, up = (tall ? 58 + 42 * rand(id + 7) : 12) * k, lean = (rand(id + 3) - .5) * 44 * k;
+      x.strokeStyle = tall ? ['#146128', '#2fae4a', '#58d264', '#a4ec6c'][id * 7 % 4] : ['#1d6a31', '#26803b'][id % 2]; x.lineWidth = (tall ? 9 : 7) * k;
+      for (const at of [px - tile, px, px + tile]) { x.beginPath(); x.moveTo(at, y); x.quadraticCurveTo(at, y - up * .6, at + lean, y - up); x.stroke(); }
+      if (tall && rand(id + 21) > .985) { x.fillStyle = ['#fff', '#ffd84a', '#ff5a5a'][id % 3]; x.beginPath(); x.arc(clamp(px, 20 * k, tile - 20 * k), y - up, 17 * k, 0, 7); x.fill(); }
+    }
+    return { c, h };
+  }
+  /* phase 1 leaving (grass grows), 2 arriving (grass is cut), 0 a loop for the element */
+  paint(t, X, phase = 0, u = 0) {
+    const { back: x, fore: f, W, H, k, n, tile } = this;
+    for (const c of [x, f]) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); c.restore(); }
+    const cuts = [];
+    for (let i = 0; i < n; i++) {
+      const y1 = this.first + i * this.lane, y0 = i ? y1 - this.lane : 0, rest = W < 1400 * k ? [.42, .46, .4, .48][i % 4] : [.3, .26, .35, .28][i % 4], late = [0, .16, .07, .2][i % 4];
+      let cut = -1, at = rest;
+      if (phase === 1) { const q = clamp((u - .4 - late * .5) / .5, 0, 1); at = -this.gap - .1 + (rest + this.gap + .1) * (1 - (1 - q) ** 2); }
+      if (phase === 2) { cut = -.25 + (1.4 + .25) * clamp(u * 1.2 - late, 0, 1); at = -smin(-cut - this.gap, -rest, .12); }
+      const strip = (g, a, b) => {      // paint one piece of the lane, scrolled by the shared clock
+        if (b <= a) return; x.save(); x.beginPath(); x.rect(a, y0 - 90 * k, b - a, y1 - y0 + 90 * k + (i === n - 1 ? 40 : 0)); x.clip();
+        for (let px = -(t * this.v + i * 300 * k) % tile; px < W + 20; px += tile) x.drawImage(g.c, px, y0 - 90 * k, tile, g.h);
+        x.restore();
+      };
+      for (const c of [x, f]) { c.save(); if (i % 2) { c.translate(W, 0); c.scale(-1, 1); } }   // every other lane runs back the other way
+      const blade = at * W + 340 * k;
+      strip(this.grass[1], -20, blade); strip(this.grass[0], blade, W + 20);
+      if (cut > -.2) cuts.push(() => {                      // cut grass gone: letters first, then the page itself
+        x.save(); if (i % 2) { x.translate(W, 0); x.scale(-1, 1); }
+        x.globalCompositeOperation = 'destination-out'; const e = cut * W, top = i ? y0 : -20, tall = y1 - top + (i === n - 1 ? 40 : this.e.ch * .7);
+        x.fillStyle = '#000'; x.fillRect(-20, top, e - W * .1 + 20, tall); x.globalAlpha = .66; x.fillRect(e - W * .1, top, W * .1, tall); x.restore();
+      });
+      this.mower(f, t + i * 1.37, at * W, y1 - 14 * k, blade < W + 40);
+      x.restore(); f.restore();
+    }
+    cuts.forEach(cut => cut());                             // last, or the next lane's tall blades would hang over a mown one
+    if (phase === 1 && u < .75) {                           // ragged grass line climbing the old page
+      x.save(); x.globalCompositeOperation = 'destination-out'; x.beginPath(); x.moveTo(-20, -20);
+      const line = H * 1.12 - (H * 1.12 + 170 * k) * u / .62, step = 15 * k;
+      for (let i = 0; i * step < W + 40; i++) x.lineTo(i * step - 10, line + (i % 2 ? 0 : 110 * k) + 70 * k * (rand(i) + Math.sin(i * .13)));
+      x.lineTo(W + 40, -20); x.fill(); x.restore();
+    }
+    this.e.upload(this.source.tex, x.canvas); this.e.upload(this.e.state.rider, f.canvas);
+  }
+  mower(x, t, X, Y) {
+    const { k } = this, step = t * Math.PI * 2 * 12 / RUN, bob = Math.abs(Math.sin(step)) * 12, shake = turn(t, 60) * 3;
+    x.save(); x.translate(X, Y); x.scale(k, k); x.lineCap = x.lineJoin = 'round';
+    const line = (c, w, ...p) => { x.strokeStyle = c; x.lineWidth = w; x.beginPath(); x.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) x.lineTo(p[i], p[i + 1]); x.stroke(); };
+    for (let i = 0; i < 18; i++) {                          // clippings, thrown back over the shoulder
+      const a = (t * 1.25 + rand(i)) % 1; x.fillStyle = i % 3 ? '#8df06a' : '#d8ff8a'; x.globalAlpha = 1 - a * a;
+      x.fillRect(200 - a * (330 + 330 * rand(i + 50)), -60 - Math.sin(a * 3) * 250 * (.4 + rand(i + 90)), 22, 18);
+    }
+    for (let i = 0; i < 4; i++) { const a = (t * 1.5 + i / 4) % 1; x.globalAlpha = .75 * (1 - a); x.fillStyle = '#dfe6f5'; x.beginPath(); x.arc(330 - a * 70, -175 - a * 130, 14 + a * 26, 0, 7); x.fill(); }
+    x.globalAlpha = 1;
+    x.save(); x.translate(-190, -bob);
+    const leg = (a, c) => { const fx = 20 + Math.cos(a) * 95, fy = -Math.max(0, Math.sin(a)) * 80 + bob; line(c, 24, -6, -330, 34 + Math.cos(a) * 34 - 26, -178, fx, fy - 8, fx + 48, fy - 8); };
+    leg(step + Math.PI, '#c23a78');
+    flamingo(x, line, turn(t, 6) * .06, turnC(t, 12) * 9, i => turn(t, 16) * (5 + i * 5), [168, -300 + bob], 'straw');
+    leg(step, '#ff6fae'); x.restore();
+    x.translate(-46, shake); x.scale(1.24, 1.24);
+    line('#e9f0ff', 16, -4, -240, 26, -240, 215, -95);     // handle
+    x.fillStyle = '#ff3b52'; x.fill(new Path2D('M190 -40L205 -105L395 -105L440 -40Z'));
+    x.fillStyle = '#ffd84a'; x.fillRect(262, -158, 96, 54); line('#3a2a50', 16, 330, -160, 330, -178);
+    for (const cx of [228, 398]) { x.fillStyle = '#1b1430'; x.beginPath(); x.arc(cx, -34, 36, 0, 7); x.fill(); x.fillStyle = '#fff'; x.beginPath(); x.arc(cx, -34, 15, 0, 7); x.fill(); }
+    x.restore();
+  }
+}
+const KINDS = [Ride, Flamingo, Mowers, Cyclist];
+const newRide = (kind, ...a) => new (KINDS[kind] || Ride)(...a);
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; };
 
 /* ----------------------------------------------------------- site switching */
-const cfg = { to: [], from: [], image: null, fit: 'cover', bg: '#08090d', motion: 'wave', tint: null, cell: 0, speed: 1, intro: false, maxWait: 4000, ride: null, rideTo: 'sun', sameTab: false, cta: null, ctaTitle: null, wait: null };
+const cfg = { to: [], from: [], image: null, fit: 'cover', bg: '#08090d', motion: 'wave', tint: null, cell: 0, speed: 1, intro: false, maxWait: 4000, ride: null, rideTo: 'sun', rideHere: null, sameTab: false, cta: null, ctaTitle: null, wait: null };
 const origins = v => (Array.isArray(v) ? v : String(v || '').split(/[\s,]+/)).filter(Boolean).map(o => { try { return new URL(o, location.href).origin; } catch { return null; } }).filter(Boolean);
 let active = null, middle = null;
+/* ?flamingo-mode=lawnmower on the address plays that ride at once and keeps it on for the trip. For testing. */
+const MODE = 'flamingo-mode', MODES = { bicycle: 'bicycle', bike: 'bicycle', skiing: 'flamingo', ski: 'flamingo', lawnmower: 'lawnmower', mower: 'lawnmower', mowing: 'lawnmower' };
+let picked = (new URLSearchParams(location.search).get(MODE) || '').toLowerCase();
+if (!Object.hasOwn(MODES, picked)) picked = null;
+const kindOf = name => Math.max(0, RIDES.indexOf(name));
 
 class Curtain {                       // full-window overlay
   constructor(cell, t0) {
@@ -590,7 +710,7 @@ class Curtain {                       // full-window overlay
     const s = this.s, r = this.ride; s.time = (Date.now() - this.t0) / 1000;
     if (r) {                          // the front edge of the wipe is the back wheel, until the road overtakes
       const from = s.ride === 1 ? -(2.3 * r.gap + .05) : -.1; s.front = from + (1.36 - from) * s.u;
-      r.paint(s.time, s.ride === 1 ? smin(s.front + r.gap, .5, .25) : -smin(-s.front - r.gap, -.5, .15));
+      r.paint(s.time, s.ride === 1 ? smin(s.front + r.gap, .5, .25) : -smin(-s.front - r.gap, -.5, .15), s.ride, s.u);
     }
     this.engine.draw();
   }
@@ -625,11 +745,12 @@ async function go(url, from) {
     const e = c.engine, s = c.s, page = pageSource(e);
     if (cfg.ride) {
       const planet = Math.max(0, PLANETS.indexOf(cfg.rideTo));
-      const kind = Math.max(0, RIDES.indexOf(cfg.ride));
+      const kind = kindOf(cfg.ride);
       s.a = page; s.ride = 1; c.mount(kind, planet, url.host);
       c.run(); emit('leave', { url: url.href });
       await c.tween('u', 0, 1, 2000);
       if (!c.alive) return;
+      if (picked) url.searchParams.set(MODE, picked);
       url.hash = (url.hash ? url.hash + '&' : '#') + `${KEY}=2.${c.cell}.${c.t0}.${planet}.${kind}`;
       location.assign(url); setTimeout(() => c.remove(), 15000); return;
     }
@@ -658,7 +779,7 @@ async function arrive(frame, anchor) {
   let c;
   try {
     c = active = new Curtain(frame ? frame.cell : cfg.cell || cellSize(innerWidth), frame ? frame.t0 : Date.now());
-    const e = c.engine, s = c.s, ride = frame?.ride, base = ride ? (frame.kind === 1 ? Flamingo : Ride).bg : frame ? frame.bg : rgba(cfg.bg).slice(0, 3);
+    const e = c.engine, s = c.s, ride = frame?.ride, base = ride ? KINDS[frame.kind].bg : frame ? frame.bg : rgba(cfg.bg).slice(0, 3);
     root.style.setProperty('background', `rgb(${base})`, 'important');
     s.cover = 1; s.flip = 1;
     if (ride) { s.ride = 2; c.mount(frame.kind, frame.planet, location.host); }
@@ -699,11 +820,11 @@ async function arrive(frame, anchor) {
   } catch (err) { console.warn(err); }
   root.style.removeProperty('background');
   c?.remove(); emit('done');
-  if (frame) invite();
+  if (frame) invite(frame.kind);
 }
 
 /* After landing: one small card with links, once per visit. data-cta="Sign up|https://...; Follow me|https://..." */
-function invite() {
+function invite(kind) {
   const links = String(cfg.cta || '').split(';').map(v => v.split('|').map(t => t.trim())).filter(([label, url]) => { try { return label && /^(https?|mailto):$/.test(new URL(url, location.href).protocol); } catch { return false; } });
   if (!links.length || !document.body) return;
   try { if (sessionStorage.getItem('pelican-cta')) return; sessionStorage.setItem('pelican-cta', '1'); } catch {}
@@ -715,7 +836,7 @@ function invite() {
     a+a{background:none;color:#1d0626;box-shadow:inset 0 0 0 2px #1d0626}a:hover{background:#fff;color:#1d0626}
     button{position:absolute;right:8px;top:8px;width:36px;height:36px;border:0;border-radius:50%;background:none;color:inherit;font:600 24px/1 system-ui;cursor:pointer}button:hover{background:#ffffff66}
     a:focus-visible,button:focus-visible{outline:3px solid #fff;outline-offset:2px}@keyframes in{from{transform:translateY(130%)}}@media(prefers-reduced-motion:reduce){div{animation:none}}</style><div><p></p><button type="button" aria-label="Close">\u00d7</button></div>`;
-  const box = root.querySelector('div'); root.querySelector('p').textContent = cfg.ctaTitle || 'Glad you made it down.';
+  const box = root.querySelector('div'); root.querySelector('p').textContent = cfg.ctaTitle || TITLES[kind] || TITLES[0];
   for (const [label, url] of links) { const a = document.createElement('a'); a.textContent = label; a.href = url; a.target = '_blank'; a.rel = 'noopener'; box.append(a); }
   root.querySelector('button').onclick = () => host.remove();
   document.body.append(host);
@@ -842,8 +963,9 @@ const d = script?.dataset || {};
 connect({
   to: d.to, from: d.from, image: d.image || null, fit: d.fit || cfg.fit, bg: d.bg || cfg.bg, motion: d.motion || cfg.motion,
   tint: d.tint || null, cell: d.cell, speed: d.speed || 1, intro: 'intro' in d, maxWait: +d.maxWait || cfg.maxWait,
-  ride: 'ride' in d ? d.ride || 'pelican' : null, cta: d.cta || null, ctaTitle: d.ctaTitle || null, wait: d.wait || null, rideTo: d.rideTo || cfg.rideTo, sameTab: 'sameTab' in d
+  ride: 'ride' in d ? d.ride || 'pelican' : null, cta: d.cta || null, ctaTitle: d.ctaTitle || null, wait: d.wait || null, rideTo: d.rideTo || cfg.rideTo, rideHere: d.rideHere || null, sameTab: 'sameTab' in d
 });
+if (cfg.ride && picked) cfg.ride = MODES[picked]; else picked = null;
 const hand = takeHandoff();
 let referrer = ''; try { referrer = new URL(document.referrer).origin; } catch {}
 const trusted = referrer && (referrer === location.origin || cfg.from.includes(referrer));
@@ -851,7 +973,7 @@ const playing = !reduced() && hand?.frame && trusted;
 if (playing) arrive(hand.frame, hand.anchor);
 else {
   if (hand?.anchor) addEventListener('DOMContentLoaded', () => { let id = hand.anchor; try { id = decodeURIComponent(id); } catch {} document.getElementById(id)?.scrollIntoView(); }, { once: true });
-  if (!reduced() && cfg.intro && (cfg.image || cfg.ride) && document.readyState === 'loading')
-    arrive(cfg.ride ? { ride: true, cell: cfg.cell || cellSize(innerWidth), t0: Date.now(), planet: Math.max(0, PLANETS.indexOf(cfg.rideTo)), kind: Math.max(0, RIDES.indexOf(cfg.ride)) } : null, hand?.anchor);
+  if (!reduced() && (cfg.intro || picked) && (cfg.image || cfg.ride) && document.readyState === 'loading')
+    arrive(cfg.ride ? { ride: true, cell: cfg.cell || cellSize(innerWidth), t0: Date.now(), planet: Math.max(0, PLANETS.indexOf(cfg.rideHere || cfg.rideTo)), kind: kindOf(cfg.ride) } : null, hand?.anchor);
 }
 })();
