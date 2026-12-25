@@ -411,4 +411,9 @@ body:not(.wow-on) .editor [data-wtool], body:not(.wow-on) .editor .ed-wow-help, 
   font: 20px/1 var(--display, monospace); cursor: pointer;
 }
 .hole-close:hover, .hole-close:focus-visible { background: rgba(var(--hc, 182, 123, 255), .2); outline: none; }
+/* a hole with its own palette: an opaque sheet, the page brings its own background */
+.hole-box.is-solid .hole-sheet { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none;
+  border-color: rgba(var(--hc), .8); box-shadow: 0 0 80px rgba(var(--hc), .3); }
+.hole-box.is-solid .hole-close { background: #0B2258; color: #fff; border-color: #0B2258; }
+.hole-box.is-solid .hole-close:hover, .hole-box.is-solid .hole-close:focus-visible { background: #C8102E; border-color: #C8102E; }
 @media (prefers-reduced-motion: reduce) { .hole-box { transition: none; } }

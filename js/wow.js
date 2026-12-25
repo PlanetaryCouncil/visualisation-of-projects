@@ -702,7 +702,8 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     { href: 'rabbit-hole/', title: 'A rabbit hole to explore', date: '24 December 2026',
       hint: 'click to fall in', at: [4.6, 2.2], color: 0xb67bff, ring: NEON, rgb: '182, 123, 255' },
     { href: 'hiring/', title: 'Hiring: vibes wanted', date: 'Open call',
-      hint: 'click to fall in', at: [-2.0, -5.1], color: 0xc8102e, ring: 0xffffff, rgb: '255, 74, 94' },
+      hint: 'click to fall in', at: [-2.0, -5.1], color: 0xc8102e, ring: 0xffffff, rgb: '255, 74, 94',
+      solid: true },   // its own daylight palette: opaque, not see-through
   ];
   const holes = marsNode ? HOLES.map((cfg) => {
     const group = new THREE.Group();
@@ -761,6 +762,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
     holeBox.style.setProperty('--hx', `${x}px`);
     holeBox.style.setProperty('--hy', `${y}px`);
     holeBox.style.setProperty('--hc', h.cfg.rgb);
+    holeBox.classList.toggle('is-solid', !!h.cfg.solid);
     const src = `${h.cfg.href}?embed`;
     if (holeFrame.getAttribute('src') !== src) holeFrame.src = src;
     holeFrame.title = h.cfg.title;
