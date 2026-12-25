@@ -487,8 +487,8 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
   // The box fades in on a cube. After the pointer leaves the cube it stays
   // for 10s, long enough to reach it. On the box it holds. Leaving the box
   // fades it. Coming back during the fade returns it to full.
-  const HOLD_MS = 10000;
-  const FADE_MS = 1100;
+  const HOLD_MS = 150;     // the corridor covers the trip to the box, so leave promptly
+  const FADE_MS = 400;
   let overPanel = false;
   let shown = null;
   let shownSource = 'node';
@@ -628,6 +628,13 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
       if (!document.getElementById('editor').hidden) return;   // editing: keep the view clear
       reveal(n, source);
       return;
+    }
+    if (selected && shown && shown !== selected) {
+      // looked at another project, then went somewhere else: let go of the
+      // clicked one too, rather than jumping back to it
+      selected = null;
+      if (here) here.textContent = 'THE SOURCE';
+      paint();
     }
     if (selected) {
       clearTimeout(holdTimer);
