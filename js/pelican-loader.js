@@ -28,7 +28,7 @@ function rgba(css) {                  // any CSS colour -> [r,g,b,a] 0..255
 }
 const hex = c => c.slice(0, 3).map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
 const unhex = s => [0, 2, 4].map(i => parseInt(s.slice(i, i + 2), 16));
-const cellSize = w => clamp(Math.round(w / 165), 6, 11);
+const cellSize = (w, kind) => kind === 4 ? clamp(Math.round(w / 210), 5, 10) : clamp(Math.round(w / 165), 6, 11);
 
 /* ----------------------------------------------------------------- shaders */
 const VERT = `#version 300 es
@@ -279,7 +279,7 @@ function sketchPage(engine) {
     if (++count > 6000 || el.hasAttribute('data-pelican-ui') || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(el.tagName)) return;
     const st = getComputedStyle(el);
     if (st.display === 'none' || (op *= +st.opacity) < .05) return;
-    if (st.position !== 'static') z += (st.position === 'fixed' || st.position === 'sticky' ? 1e4 : 0) + (parseInt(st.zIndex) || 0);
+    if (st.position !== 'static') { const n = parseInt(st.zIndex) || 0; z += n + (st.position === 'fixed' || st.position === 'sticky' ? n > 0 ? 1e4 : n < 0 ? 0 : .5 : 0); }   // fixed without a z-index is often just a backdrop
     items.push({ el, st, op, z, clips });
     if (el !== document.body && /hidden|clip|auto|scroll/.test(st.overflow)) clips = [...clips, shape(el.getBoundingClientRect(), st)];
     if (el.tagName.toLowerCase() === 'svg') return;
@@ -308,9 +308,11 @@ function sketchPage(engine) {
       const box = shape(r, st);
       const [br, bgc, bb, ba] = rgba(st.backgroundColor);
       if (ba > 8) { x.fillStyle = `rgba(${br},${bgc},${bb},${ba / 255})`; x.fill(box); if (ba * op > 160) wipe(r); }
-      const stops = /gradient/.test(st.backgroundImage) && st.backgroundImage.match(/(rgba?|hsla?|oklch|oklab|lab|lch|color)\([^()]*\)/g);
+      const tiled = /\dpx/.test(st.backgroundSize) || !/^(none|)$/.test(st.maskImage || st.webkitMaskImage || '');   // fine patterns vanish at this size
+      const stops = !tiled && /gradient/.test(st.backgroundImage) && st.backgroundImage.match(/(rgba?|hsla?|oklch|oklab|lab|lch|color)\([^()]*\)/g);
       if (stops && stops.length > 1) {
-        const g = x.createLinearGradient(r.left, r.top, r.left, r.bottom);
+        const mx = r.left + r.width / 2, my = r.top + r.height / 2;
+        const g = /^radial/.test(st.backgroundImage) ? x.createRadialGradient(mx, my, 0, mx, my, Math.max(r.width, r.height) / 2) : x.createLinearGradient(r.left, r.top, r.left, r.bottom);
         stops.forEach((s, i) => { try { g.addColorStop(i / (stops.length - 1), s); } catch {} });
         x.fillStyle = g; x.fill(box);
       }
@@ -326,7 +328,7 @@ function sketchPage(engine) {
           x.save(); x.clip(box); if (st.filter !== 'none' && 'filter' in x) x.filter = st.filter; x.drawImage(el, sx, sy, sw, sh, r.left, r.top, r.width, r.height); x.restore();
         } else if (tag !== 'canvas') { x.fillStyle = 'rgba(128,128,128,.6)'; x.fillRect(r.left, r.top, r.width, r.height); }
         wipe(r);
-      } else if (tag === 'svg') { x.globalAlpha = op * .6; x.fillStyle = st.color; x.fillRect(r.left, r.top, r.width, r.height); x.globalAlpha = op; }
+      } else if (tag === 'svg') { x.globalAlpha = op * (r.width > 120 ? .07 : .6); x.fillStyle = st.color; x.fillRect(r.left, r.top, r.width, r.height); x.globalAlpha = op; }
     }
     if (tag === 'svg') continue;
     for (const node of el.childNodes) {
@@ -396,7 +398,7 @@ function encode(f) {
   return ['1', f.w, f.h, f.cell, Math.round(f.t0), ...f.origin.map(v => Math.round(clamp(v, 0, 1) * 1000)), f.motion, hex(f.bg), f.tint ? hex(f.tint) : 'x', f.data].join('.');
 }
 function decode(str) {
-  const ride = /^2\.(\d{1,2})\.(\d{13})\.([0-2])\.([0-3])$/.exec(str);
+  const ride = /^2\.(\d{1,2})\.(\d{13})\.([0-2])\.([0-4])$/.exec(str);
   if (ride) { const [cell, t0, planet, kind] = ride.slice(1).map(Number); return cell < 4 || cell > 40 || Math.abs(Date.now() - t0) > 120000 ? null : { ride: true, cell, t0, planet, kind }; }
   const m = /^1\.(\d{1,3})\.(\d{1,3})\.(\d{1,2})\.(\d{13})\.(\d{1,4})\.(\d{1,4})\.(\d)\.([0-9a-f]{6})\.([0-9a-f]{6}|x)\.([\w-]+)$/.exec(str);
   if (!m) return null;
@@ -417,10 +419,10 @@ function takeHandoff() {              // read and remove our part of the URL
 /* ---------------------------------------------------------------- the ride */
 /* Everything here is a pure function of the shared clock, so two websites
  * draw the same turn of the same pedal without exchanging a picture.        */
-const RIDES = ['pelican', 'flamingo', 'lawnmower', 'bicycle'], PLANETS = ['sun', 'mars', 'earth'], NIGHT = [10, 13, 28], SPEED = 620;   // SPEED: bike units per second
-const TITLES = ['Glad you made it.', 'Glad you made it down.', 'Freshly mown.', 'Glad you made it.'];
+const RIDES = ['pelican', 'flamingo', 'lawnmower', 'bicycle', 'flamingo-3d'], PLANETS = ['sun', 'mars', 'earth'], NIGHT = [10, 13, 28], SPEED = 620;   // SPEED: bike units per second
+const TITLES = ['Glad you made it.', 'Glad you made it down.', 'Freshly mown.', 'Glad you made it.', 'Freshly mown.'];
 class Ride {
-  static bg = NIGHT;
+  static bg = NIGHT; static leave = 2000; static arrive = 2100;   // milliseconds
   constructor(engine, W, H, planet, sign) {
     this.e = engine; this.W = W; this.H = H; this.planet = planet;
     this.size();
@@ -679,7 +681,238 @@ class Mowers extends Ride {
     x.restore();
   }
 }
-const KINDS = [Ride, Flamingo, Mowers, Cyclist];
+/* ------------------------------------------------------- the 3D lawnmowers */
+/* The page is the ground. Grass grows through it, the camera drops from flat page to low shot, and the
+ * next page lies under the grass. Pass 1 casts four rays per glyph, pass 2 picks the glyph that fits.   */
+const BIRDS = 5, BITS = 40, JOINTS = 11, TALL = .2;
+const RAYS = `#version 300 es
+precision highp float; precision highp int;
+uniform vec2 uGrid; uniform float uAsp,uSub,uTime,uPage,uLeft,uGrow,uFocal; uniform int uPlanet;
+uniform vec3 uCam,uRight,uUp,uFwd; uniform vec4 uBird[${BIRDS}]; uniform vec3 uJ[${BIRDS * JOINTS}]; uniform vec4 uBit[${BITS}];
+out vec4 outColor;
+const float TALL=${TALL};
+const vec3 KEY=vec3(-.36,.72,.59);
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float smin(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }
+float ell(vec3 p,vec3 r){ float a=length(p/r),b=length(p/(r*r)); return a*(a-1.)/max(b,1e-4); }
+float cap(vec3 p,vec3 a,vec3 b,float r){ vec3 d=b-a; p-=a; return length(p-d*clamp(dot(p,d)/dot(d,d),0.,1.))-r; }
+float box(vec3 p,vec3 b,float r){ p=abs(p)-b+r; return length(max(p,0.))+min(max(p.x,max(p.y,p.z)),0.)-r; }
+float disc(vec3 p,float r,float h){ vec2 d=vec2(length(p.xz)-r,abs(p.y)-h); return min(max(d.x,d.y),0.)+length(max(d,0.)); }
+int bird=0; int mat=0;
+void put(inout float d,float e,int m){ if(e<d){ d=e; mat=m; } }
+/* one flamingo and its mower, looking along +x, feet at y 0 */
+float map(vec3 p){
+  const float Z=.7;
+  int j=bird*${JOINTS}; vec3 b=p-uJ[j], s=vec3(p.xy,abs(p.z)); vec3 bs=vec3(b.xy,abs(b.z)); mat=7;
+  float d=ell(b,vec3(.25,.155,.145)); vec3 q=b-vec3(-.21,.035,0.); q.xy=mat2(.95,-.31,.31,.95)*q.xy;
+  d=smin(d,ell(q,vec3(.18,.06,.085)),.09);
+  float n=cap(p,uJ[j+5],uJ[j+6],.052); n=smin(n,cap(p,uJ[j+6],uJ[j+7],.045),.03); n=smin(n,cap(p,uJ[j+7],uJ[j+8],.041),.03); n=smin(n,cap(p,uJ[j+8],uJ[j+9],.040),.03);
+  d=smin(d,n,.09);
+  vec3 h=p-uJ[j+9]; vec3 lk=uJ[j+10]; float c=cos(lk.x),sn=sin(lk.x); h.xz=mat2(c,-sn,sn,c)*h.xz; c=cos(lk.y); sn=sin(lk.y); h.xy=mat2(c,-sn,sn,c)*h.xy; h*=Z;   // big heads read better
+  d=smin(d,ell(h,vec3(.076,.066,.058))/Z,.03);
+  put(d,ell(bs-vec3(-.05,.03,.125),vec3(.215,.105,.05)),b.x<-.17?9:8);
+  put(d,cap(s,vec3(uJ[j].x+.09,uJ[j].y-.01,.135),vec3(.36,.585,.14),.03),8);
+  put(d,ell(p-uJ[j+6]-vec3(-.005,.02,0.),vec3(.068,.03,.066)),13);
+  put(d,(cap(h,vec3(.05,-.004,0.),vec3(.118,-.022,0.),.031))/Z,10); put(d,(cap(h,vec3(.125,-.03,0.),vec3(.128,-.09,0.),.022))/Z,9);
+  vec3 hs=vec3(h.xy,abs(h.z)); put(d,(length(hs-vec3(.03,.016,.042))-.027)/Z,19); put(d,(length(hs-vec3(.043,.016,.058))-.017)/Z,9);
+  if((bird&1)==0){ vec3 t=h-vec3(-.008,.056,0.); t.xy=mat2(.985,-.17,.17,.985)*t.xy; put(d,(disc(t,.145,.007)-.006)/Z,12); put(d,(disc(t-vec3(0.,.05,0.),.072,.045)-.008)/Z,t.y<.034?13:12); }
+  else { vec3 t=h-vec3(-.004,.03,0.); put(d,max(length(t)-.075,-t.y)/Z,14); put(d,box(t-vec3(.085,.012,0.),vec3(.062,.009,.058),.008)/Z,14); }
+  for(int i=0;i<2;i++){ vec3 k=uJ[j+1+i*2],f=uJ[j+2+i*2]; float z=i==0?.06:-.06; int m=i==0?11:20;
+    put(d,min(cap(p,vec3(-.02,.52,z),k,.022),cap(p,k,f,.018)),m); put(d,box(p-f-vec3(.035,-.008,0.),vec3(.062,.012,.042),.01),m); }
+  vec3 w=p-vec3(.79,.155,0.); float taper=w.x*.12; put(d,box(w,vec3(.23,.052-taper*.3,.2),.03),14);
+  put(d,disc(w-vec3(-.01,.095,0.),.092,.05)-.01,16); put(d,disc(w-vec3(-.01,.168,0.),.05,.012)-.008,9); put(d,cap(w,vec3(.09,.1,.06),vec3(.15,.13,.1),.022),15);
+  put(d,min(cap(s,vec3(.62,.17,.13),vec3(.35,.56,.14),.0145),cap(p,vec3(.35,.56,-.15),vec3(.35,.56,.15),.0165)),16);
+  vec3 wh=vec3(abs(p.x-.79)-.165,p.y-.075,abs(p.z)-.215); float r=length(wh.xy); put(d,max(r-.076,abs(wh.z)-.026),r<.034?12:15);
+  return d;
+}
+vec2 slab(vec3 ro,vec3 rd,vec3 a,vec3 b){ vec3 i=1./rd,t=(a-ro)*i,u=(b-ro)*i,n=min(t,u),f=max(t,u); return vec2(max(max(n.x,n.y),n.z),min(min(f.x,f.y),f.z)); }
+const vec3 LO=vec3(-.46,-.01,-.27),HI=vec3(1.05,1.62,.27);
+int laneOf(float z){ return z>1.?-1:int(floor((1.-z)*1.5)); }
+bool inPage(vec2 p){ return uPage>.5&&abs(p.x-uLeft)<uAsp&&abs(p.y)<1.; }
+bool mown(vec2 p){ int l=laneOf(p.y); return l<0||(l<${BIRDS}&&p.x<uBird[l].x+.79); }
+/* height of the grass here. kind: 4 tall, 5 cut, 6 the page itself */
+float turf(vec2 p,out int kind,out float id){
+  const float F=20.; vec2 g=p*F, c=floor(g); vec2 key=vec2(mod(c.x,8.*F),c.y); id=hash(key+.5);
+  bool cut=mown((c+.5)/F), page=inPage(p); kind=cut?5:4;
+  if(page&&uGrow<0.&&mown(p)){ kind=6; return 0.; }
+  vec2 o=vec2(hash(key+7.),hash(key+31.))*.4+.3; o.x+=.16*sin(uTime*3.927+c.x*.35+c.y*.6);
+  float h=(cut?.032:TALL*(.55+.45*id))*(1.-.95*min(1.,length(g-c-o)*1.35));
+  if(page&&uGrow>=0.){ float up=clamp((uGrow*1.7-hash(key+77.)*.7)*2.,0.,1.); h*=up; if(h<.006){ kind=6; return 0.; } }
+  return h;
+}
+float shade(vec3 p){                                       // the birds' shadow on the ground
+  float s=1.;
+  for(int i=0;i<${BIRDS};i++){ vec3 o=p-vec3(uBird[i].x,0.,uBird[i].y); vec2 t=slab(o,KEY,LO,HI); if(t.y<max(t.x,0.)) continue;
+    bird=i; float d=max(t.x,.02); for(int k=0;k<14;k++){ float e=map(o+KEY*d); s=min(s,9.*e/max(d,.15)); d+=clamp(e,.03,.16); if(s<.02||d>t.y) break; } }
+  return .3+.7*clamp(s,0.,1.);
+}
+vec3 glow(){ return uPlanet==2?vec3(.42,.72,1.):uPlanet==1?vec3(1.,.46,.24):vec3(1.,.72,.3); }
+vec4 sky(vec3 rd){
+  const vec3 P=vec3(-.29,.24,-.926); const float R=.235;
+  float az=atan(rd.x,-rd.z), hill=.018+.03*(.5+.5*sin(az*5.+1.))+.018*sin(az*13.)+.01*sin(az*31.);
+  if(rd.y<hill) return vec4(mix(vec3(.10,.07,.2),glow()*.35,smoothstep(hill-.02,hill,rd.y)*.6),3.);
+  float m=dot(rd,P), a=acos(clamp(m,-1.,1.));
+  if(a<R){ vec3 u=normalize(cross(vec3(0,1,0),P)),v=cross(P,u); vec2 q=vec2(dot(rd,u),dot(rd,v))/sin(R); float z=sqrt(max(0.,1.-dot(q,q))); vec3 n=vec3(q,z);
+    float lon=atan(n.x,n.z)+uTime*.12, land=sin(lon*3.+sin(n.y*5.))+sin(n.y*7.+lon*2.)*.7+sin(lon*7.-n.y*4.)*.4, lit=pow(clamp(dot(n,normalize(vec3(-.5,.55,.65))),0.,1.),.8);
+    vec3 col=uPlanet==2?(abs(n.y)>.86?vec3(1.):land>.35?vec3(.25,.85,.42):vec3(.12,.4,1.)):uPlanet==1?mix(vec3(1.,.42,.2),vec3(.55,.16,.09),step(.4,land)):mix(vec3(1.,.8,.35),vec3(1.,.5,.2),n.y<0.?step(.5,fract(n.y*7.)):0.);
+    return vec4(uPlanet==0?col:col*(.12+1.05*lit)+glow()*pow(1.-z,3.)*.5,1.); }
+  vec3 col=vec3(.035,.03,.09)+glow()*(.26*exp(-(a-R)*5.)+.12*exp(-rd.y*9.));
+  vec2 g=vec2(az*46.,rd.y*52.), c=floor(g); float s=hash(c+9.);
+  if(s>.965&&length(g-c-.5)<.3) return vec4(vec3(.75,.8,1.)*(.5+.5*sin(uTime*2.356+s*900.)),2.);
+  return vec4(col,0.);
+}
+void main(){
+  vec2 uv=gl_FragCoord.xy/(uGrid*uSub), sc=vec2((uv.x*2.-1.)*uAsp,1.-uv.y*2.);
+  vec3 rd=normalize(uFwd*uFocal+uRight*sc.x+uUp*sc.y), ro=uCam, col; float T=60.; int M=0,obj=0;
+  /* birds */
+  for(int i=0;i<${BIRDS};i++){ vec3 o=ro-vec3(uBird[i].x,0.,uBird[i].y); vec2 t=slab(o,rd,LO,HI); t.x=max(t.x,0.); if(t.y<t.x||t.x>T) continue;
+    bird=i; float d=t.x; for(int k=0;k<56;k++){ float e=map(o+rd*d); if(e<.0022*max(1.,d*.35)){ if(d<T){ T=d; M=mat; obj=i+1; } break; } d+=e*.92; if(d>t.y) break; } }
+  vec3 N=vec3(0,1,0);
+  if(obj>0){ bird=obj-1; int keep=M; vec3 p=ro+rd*T-vec3(uBird[bird].x,0.,uBird[bird].y); N=vec3(0);
+    for(int i=0;i<4;i++){ vec3 e=.5773*(2.*vec3(((i+3)>>1)&1,(i>>1)&1,i&1)-1.); N+=e*map(p+e*.0025); } N=normalize(N); M=keep;
+    vec3 deck=bird==0?vec3(1.,.16,.2):bird==1?vec3(.1,.85,.95):bird==2?vec3(1.,.72,.1):bird==3?vec3(.62,.4,1.):vec3(1.,.42,.12);
+    vec3 a=M==7?vec3(1.,.36,.62):M==8?vec3(.95,.17,.47):M==9?vec3(.13,.1,.2):M==10?vec3(1.,.9,.74):M==11?vec3(1.,.42,.62):M==12?vec3(1.,.83,.4):M==13?(bird==0?vec3(.1,.9,.85):vec3(1.,.85,.15)):M==14?deck:M==15?vec3(.2,.2,.3):M==16?vec3(.8,.85,.95):M==19?vec3(1.):vec3(.75,.24,.45);
+    if(M==7) a=mix(a,vec3(1.,.66,.8),smoothstep(.75,1.1,p.y)*.35);
+    if(M==8) a*=.82+.3*step(.5,fract((p.x-p.y*.6)*13.));    // rows of feathers
+    float k=max(dot(N,KEY),0.), up=.5+.5*N.y, rim=pow(1.-max(dot(N,-rd),0.),2.6);
+    col=a*(.16+.2*up+.95*k)+glow()*rim*(.35+.9*max(dot(N,normalize(vec3(.3,.45,-.84))),0.));
+    if(M==7||M==14||M==16||M==9||M==19) col+=pow(max(dot(reflect(rd,N),KEY),0.),24.)*(M==14||M==16?.9:.35);
+    col*=.55+.45*smoothstep(0.,.45,p.y);
+    col*=exp(-max(T-3.4,0.)*.13);
+  }
+  /* ground */
+  if(rd.y<-.002){
+    float t0=max((ro.y-TALL)/-rd.y,0.), t1=ro.y/-rd.y, len=min(t1-t0,1.1), t=t0, h=0., id=0.; int kind=5; bool hit=false; vec3 p;
+    if(t0<T&&t0<15.){
+      for(int i=0;i<30;i++){ t=t0+len*(float(i)+.6)/30.; p=ro+rd*t; h=turf(p.xz,kind,id); if(p.y<h){ hit=true; break; } }
+      if(!hit){ t=t0+len; p=ro+rd*t; turf(p.xz,kind,id); }
+      if(t<T){ T=t; obj=0; M=kind; float s=shade(p+vec3(0,.01,0));
+        if(kind==6) col=vec3(s);
+        else { float tip=kind==4?clamp(p.y/TALL,0.,1.):.42; int l=laneOf(p.z);
+          col=kind==4?mix(vec3(.02,.12,.06),mix(vec3(.2,.78,.24),vec3(.72,.98,.3),id),tip*tip*1.25+.04):vec3(.10,.40,.17)*((l&1)==0?1.15:.72)*(.6+.7*id);
+          if(kind==4&&id>.972){ col=fract(id*991.)>.5?vec3(1.):vec3(1.,.85,.2); M=12; }
+          col=col*(.35+.75*s)+glow()*tip*tip*(kind==4?.16:.05); col*=exp(-max(t-3.2,0.)*.22); } }
+    }
+  }
+  if(T>50.){ vec4 k=sky(rd); col=k.rgb; M=int(k.a); }
+  for(int i=0;i<${BITS};i++){ vec4 b=uBit[i]; if(b.w>0.&&b.z<T+.02&&length(sc-b.xy)<b.w){ bool smoke=i%8>5; col=smoke?mix(vec3(.75,.78,.9),col,.35):i%3==0?vec3(.95,1.,.5):vec3(.45,.95,.35); M=smoke?18:17; obj=0; } }
+  outColor=vec4(clamp(col,0.,1.),float(M+obj*32)/255.);
+}`;
+const TYPE = `#version 300 es
+precision highp float; precision highp int;
+uniform sampler2D uS,uP,uC,uAtlas,uSign; uniform vec2 uSize,uCell,uGrid; uniform vec3 uCam,uRight,uUp,uFwd;
+uniform float uAsp,uSub,uFocal,uLeft,uShow,uText,uTime;
+out vec4 outColor;
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float lum(vec3 c){ return dot(c,vec3(.299,.587,.114)); }
+const int RAMP[50]=int[50](32,46,58,45,61,43,42,35,37,64,  32,46,58,126,43,118,119,119,87,77,  32,46,44,59,105,118,119,121,89,87,  32,46,58,61,120,88,35,88,88,35,  32,46,58,111,111,79,48,48,64,64);
+void main(){
+  vec2 p=vec2(gl_FragCoord.x,uSize.y-gl_FragCoord.y), cell=floor(p/uCell), f=p-cell*uCell; float n=hash(cell+3.);
+  if(n>=uShow){ outColor=vec4(0); return; }
+  int S=int(uSub); vec4 s[4]; int m[4]; int top=0;
+  for(int i=0;i<4;i++){ s[i]=texelFetch(uS,ivec2(cell)*S+(S>1?ivec2(i&1,i>>1):ivec2(0)),0); m[i]=int(s[i].a*255.+.5); top=max(top,m[i]>>5); }
+  vec3 c=vec3(0); float w=0.; int bits=0, kind=0;
+  for(int i=0;i<4;i++) if((m[i]>>5)==top){ c+=s[i].rgb; w+=1.; bits|=1<<i; kind=m[i]&31; }
+  c/=w; vec3 bg,ink; int code;
+  vec4 sg=texelFetch(uSign,ivec2(cell),0);
+  if(uText>.5&&sg.a>0.){ bg=vec3(.02,.02,.05); ink=sg.rgb; code=int(sg.a*255.+.5); }
+  else if(kind==6){                                         // the page, lying on the ground
+    vec2 uv=(cell+.5)/uGrid; vec3 rd=uFwd*uFocal+uRight*(uv.x*2.-1.)*uAsp+uUp*(1.-uv.y*2.); vec3 h=uCam+rd*(uCam.y/max(-rd.y,1e-3));
+    vec2 q=clamp(vec2((h.x-uLeft)/uAsp*.5+.5,h.z*.5+.5),0.,.9999); ivec2 at=ivec2(q*uGrid);
+    vec3 g=texelFetch(uP,at,0).rgb; vec4 ch=texelFetch(uC,at,0);
+    if(ch.a>0.){ bg=clamp(g*2.-ch.rgb,0.,1.)*c.r; ink=ch.rgb*c.r; code=int(ch.a*255.+.5); }
+    else { bg=g*c.r; ink=clamp(g+(lum(g)>.5?-.1:.1),0.,1.)*c.r; code=46; }
+  } else {
+    float mx=max(c.r,max(c.g,c.b)), l=clamp(mx*(kind<3?.8:1.12)+(kind==4||kind==5?(n-.5)*.22:0.),0.,.999);
+    int set=kind==7||kind==8||kind==11||kind==20?1:kind==4||kind==5?2:kind==12||kind==16?3:kind==15?4:0;
+    code=RAMP[set*10+int(l*10.)];
+    if(kind==2) code=43; if(kind==17) code=n>.5?39:44; if(kind==18) code=111; if(kind==3) code=94;
+    if(S>1&&top>0&&bits!=15) code= bits==5||bits==10?124: bits==3?34: bits==12?95: bits==7||bits==14||bits==1||bits==8?47: 92;   // the four rays show how the outline crosses this cell
+    ink=c/max(mx,.02)*(.22+.78*pow(mx,.8)); bg=c*(top>0?(bits==15||S<2?.34:.06):kind<4?.22:.24); if(top>0&&bits!=15) ink=ink*.75+.18;
+  }
+  int g=clamp(code-32,0,94); ivec2 at=ivec2(g%16,g/16)*ivec2(uCell)+ivec2(f);
+  outColor=vec4(mix(bg,ink,texelFetch(uAtlas,at,0).r),1.);
+}`;
+const step01 = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+const mouse = [0, 0]; addEventListener('pointermove', e => { mouse[0] = e.clientX / innerWidth * 2 - 1; mouse[1] = e.clientY / innerHeight * 2 - 1; }, { passive: true });
+class Lawn3D {
+  static bg = [5, 9, 14];
+  static leave = 3000; static arrive = 4600;
+  static lanes = [2 / 3, 0, -2 / 3, -4 / 3, -2]; static stagger = [-.5, .62, -.2, .95, .2];
+  constructor(engine, W, H, planet, sign) {
+    const gl = engine.gl; this.e = engine; this.planet = planet; this.asp = engine.cols * engine.cw / (engine.rows * engine.ch);
+    this.rays = this.program(RAYS); this.type = this.program(TYPE);
+    this.fbo = gl.createFramebuffer(); this.scene = gl.createTexture(); this.sharp(2);
+    this.source = { tex: engine.texture(new Uint8Array([...Lawn3D.bg, 255]), 1, 1), chars: Ride.prototype.sign.call({ e: engine, by: 'flamingos are mowing the way to ' }, sign), bg: Lawn3D.bg, motion: 0 };
+    this.look = [0, 0]; this.slow = 0;
+  }
+  program(frag) {
+    const { gl } = this.e, p = gl.createProgram(), u = {};
+    for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, frag]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s)); }
+    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p));
+    for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const { name } = gl.getActiveUniform(p, i); u[name.replace('[0]', '')] = gl.getUniformLocation(p, name); }
+    return { p, u };
+  }
+  sharp(sub) {                        // 2: four rays per glyph. 1: one ray, for slow machines
+    const { gl, cols, rows } = this.e; this.sub = sub;
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.scene); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, cols * sub, rows * sub, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const q of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, q, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.scene, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+  free() { const { gl, prog } = this.e; this.e.release(this.source); gl.deleteTexture(this.scene); gl.deleteFramebuffer(this.fbo); gl.deleteProgram(this.rays.p); gl.deleteProgram(this.type.p); gl.useProgram(prog); }
+  pose(x, i) {                        // joints of one bird after walking x units: two steps per unit, so 8 units loop
+    const a = (x * 2 + i * .37) * Math.PI * 2, bob = Math.abs(Math.sin(a)) * .022, by = .635 + bob, out = [[0, by, 0]];
+    for (const side of [0, 1]) {
+      const f = ((a / (Math.PI * 2) + side / 2) % 1 + 1) % 1, down = f < .5, s = down ? f * 2 : f * 2 - 1, fx = -.02 + (down ? .125 - .25 * s : -.125 + .25 * step01(0, 1, s)), fy = .02 + (down ? 0 : Math.sin(s * Math.PI) * .15), z = side ? -.06 : .06;
+      const hx = -.02, hy = .52, dx = fx - hx, dy = fy - hy, d = Math.min(Math.hypot(dx, dy), .597), q = Math.sqrt(.09 - d * d / 4);
+      out.push([(hx + fx) / 2 + dy / d * q, (hy + fy) / 2 - dx / d * q, z], [fx, fy, z]);   // the knee of a flamingo bends backwards
+    }
+    const nod = Math.sin(a * 2 + 1) * .022, sway = Math.sin(a + i) * .02;
+    out.push([.17, by + .03, 0], [.335, by + .13, sway * .4], [.29 + nod * .5, by + .30, sway * .8], [.225 + nod, by + .43, sway], [.30 + nod, by + .545, sway], [0, 0, 0]);
+    return out;
+  }
+  paint(t, X, phase = 0, u = 0) {
+    const { asp } = this, q = u < .5 ? Math.sqrt(u / 2) : 1 - Math.sqrt((1 - u) / 2), off = Lawn3D.stagger, near = off.slice(0, 3), T = Lawn3D.arrive / 1000 / cfg.speed;
+    let P = t, left = 0, page = 0, grow = -1, flat = 0, show = 1;        // the gang walks one unit a second
+    if (phase === 1) {
+      left = Lawn3D.leave / 1000 / cfg.speed; page = 1; grow = clamp((q - .12) / .5, 0, 1); flat = 1 - step01(.12, .92, q); show = clamp(q / .1, 0, 1) * 1.01;
+    } else if (phase === 2 && u > 0) {                                   // a page is ready: hurry across it
+      this.t1 ??= t; const far = Math.max(T, asp * 2 + Math.max(...near) - Math.min(...near) + 1.9);
+      P = this.t1 + T * q + (far - T) * step01(0, .92, q); page = 1; left = this.t1 + Math.max(...near) + .95 + asp; flat = step01(.16, .8, q); show = 1.01 * (1 - clamp((q - .88) / .12, 0, 1));
+    }
+    const w = t * Math.PI / 4, free = 1 - flat, F = this.F = 3;
+    if (!phase || phase === 2) for (const i of [0, 1]) this.look[i] += (mouse[i] - this.look[i]) * .06;
+    const lerp = (a, b) => a + (b - a) * flat, el = lerp((asp < 1 ? .40 : .17) + .09 * Math.sin(w + 1) - this.look[1] * .06, Math.PI / 2), az = (.30 + .42 * Math.sin(w) + this.look[0] * .22) * free, d = lerp(Math.max(F * 1.12, F * .80 / asp), F);
+    const at = [lerp(P + .42, left), lerp(asp < 1 ? .3 : .56, 0), lerp(asp < 1 ? -.1 : .2, 0)], ce = Math.cos(el), se = Math.sin(el), ca = Math.cos(az), sa = Math.sin(az), dir = [ce * sa, se, ce * ca];
+    this.cam = at.map((v, i) => v + dir[i] * d); this.fwd = dir.map(v => -v); this.right = [ca, 0, -sa]; this.up = [-se * sa, ce, -se * ca];
+    this.birds = off.flatMap((o, i) => [P + o, Lawn3D.lanes[i], 0, 0]);
+    this.joints = off.flatMap((o, i) => { const j = this.pose(P + o, i), idle = Math.sin(w * (i % 2 ? 2 : 1) + i * 2); j[10] = [clamp(this.look[0] * -.3 + .28 * idle - (i % 2 ? .25 : .5) * step01(.2, .9, Math.sin(w + i)), -.9, .6), this.look[1] * -.2, 0]; return j.flat(); });
+    this.bits = [];
+    for (let i = 0; i < BIRDS; i++) for (let k = 0; k < 8; k++) {        // six clippings and two puffs of smoke each
+      const id = i * 8 + k, smoke = k > 5, a = ((t * (smoke ? .75 : 1.25) + rand(id)) % 1 + 1) % 1, side = k % 2 ? 1 : -1;
+      const wx = P + off[i] + (smoke ? .93 - a * .35 : .55 - a * (.5 + .5 * rand(id + 60))), wy = smoke ? .3 + a * .42 : .12 + Math.sin(a * Math.PI) * (.22 + .4 * rand(id + 90)), wz = Lawn3D.lanes[i] + (smoke ? .1 : side * (.16 + a * .22 * rand(id + 30)));
+      const v = [wx - this.cam[0], wy - this.cam[1], wz - this.cam[2]], dot = b => v[0] * b[0] + v[1] * b[1] + v[2] * b[2], z = dot(this.fwd);
+      this.bits.push(dot(this.right) * F / z, dot(this.up) * F / z, Math.hypot(...v), z < .3 ? 0 : (smoke ? .018 + a * .04 : .017) * F / z);
+    }
+    Object.assign(this, { t, page, left, grow, show, text: phase === 1 ? q > .8 : phase === 2 ? u === 0 || q < .1 : 1 });
+  }
+  draw() {
+    const { e, sub, asp } = this, { gl, atlas } = e, s = e.state.a?.chars ? e.state.a : this.source, now = performance.now();
+    if (gl.isContextLost()) return;
+    if (this.last && sub > 1) { this.slow = this.slow * .85 + Math.min(200, now - this.last) * .15; if (++this.seen > 12 && this.slow > 40) this.sharp(1); } else this.seen ??= 0;
+    this.last = now;
+    const use = ({ p, u }, one, two, three) => { gl.useProgram(p); for (const k in one) gl.uniform1f(u[k], one[k]); for (const k in two) gl.uniform2f(u[k], ...two[k]); for (const k in three) gl.uniform3f(u[k], ...three[k]); return u; };
+    const one = { uAsp: asp, uSub: this.sub, uFocal: this.F, uLeft: this.left, uTime: this.t }, cam = { uCam: this.cam, uRight: this.right, uUp: this.up, uFwd: this.fwd };
+    let u = use(this.rays, { ...one, uPage: this.page, uGrow: this.grow }, { uGrid: [e.cols, e.rows] }, cam);
+    gl.uniform1i(u.uPlanet, this.planet); gl.uniform4fv(u.uBird, this.birds); gl.uniform3fv(u.uJ, this.joints); gl.uniform4fv(u.uBit, this.bits);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo); gl.viewport(0, 0, e.cols * this.sub, e.rows * this.sub); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, e.canvas.width, e.canvas.height);
+    u = use(this.type, { ...one, uShow: this.show, uText: +this.text }, { uGrid: [e.cols, e.rows], uCell: e.px, uSize: [e.canvas.width, e.canvas.height] }, cam);
+    [[u.uS, this.scene], [u.uP, s.tex], [u.uC, s.chars], [u.uAtlas, atlas], [u.uSign, this.source.chars]].forEach(([loc, tex], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(loc, i); });
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+}
+const KINDS = [Ride, Flamingo, Mowers, Cyclist, Lawn3D];
 const newRide = (kind, ...a) => new (KINDS[kind] || Ride)(...a);
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; };
 
@@ -688,7 +921,7 @@ const cfg = { to: [], from: [], image: null, fit: 'cover', bg: '#08090d', motion
 const origins = v => (Array.isArray(v) ? v : String(v || '').split(/[\s,]+/)).filter(Boolean).map(o => { try { return new URL(o, location.href).origin; } catch { return null; } }).filter(Boolean);
 let active = null, middle = null;
 /* ?flamingo-mode=lawnmower on the address plays that ride at once and keeps it on for the trip. For testing. */
-const MODE = 'flamingo-mode', MODES = { bicycle: 'bicycle', bike: 'bicycle', skiing: 'flamingo', ski: 'flamingo', lawnmower: 'lawnmower', mower: 'lawnmower', mowing: 'lawnmower' };
+const MODE = 'flamingo-mode', MODES = { bicycle: 'bicycle', bike: 'bicycle', skiing: 'flamingo', ski: 'flamingo', lawnmower: 'lawnmower', mower: 'lawnmower', mowing: 'lawnmower', 'flamingo-3d': 'flamingo-3d', 'lawnmower-3d': 'flamingo-3d', '3d': 'flamingo-3d' };
 let picked = (new URLSearchParams(location.search).get(MODE) || '').toLowerCase();
 if (!Object.hasOwn(MODES, picked)) picked = null;
 const kindOf = name => Math.max(0, RIDES.indexOf(name));
@@ -712,7 +945,7 @@ class Curtain {                       // full-window overlay
       const from = s.ride === 1 ? -(2.3 * r.gap + .05) : -.1; s.front = from + (1.36 - from) * s.u;
       r.paint(s.time, s.ride === 1 ? smin(s.front + r.gap, .5, .25) : -smin(-s.front - r.gap, -.5, .15), s.ride, s.u);
     }
-    this.engine.draw();
+    r?.draw ? r.draw() : this.engine.draw();
   }
   run() { const f = () => { if (this.alive) { this.frame(); requestAnimationFrame(f); } }; f(); }
   tween(key, a, b, ms) {              // timer-backed, so a background tab cannot get stuck
@@ -741,14 +974,14 @@ async function go(url, from) {
   try {
     active = {};                                            // blocks a double click during the wait
     await Promise.race([new Promise(requestAnimationFrame), new Promise(r => setTimeout(r, 200))]);   // 3D canvases can only be read right after they draw
-    c = active = new Curtain(cfg.cell || cellSize(innerWidth), Date.now());
+    c = active = new Curtain(cfg.cell || cellSize(innerWidth, cfg.ride && kindOf(cfg.ride)), Date.now());
     const e = c.engine, s = c.s, page = pageSource(e);
     if (cfg.ride) {
       const planet = Math.max(0, PLANETS.indexOf(cfg.rideTo));
       const kind = kindOf(cfg.ride);
       s.a = page; s.ride = 1; c.mount(kind, planet, url.host);
       c.run(); emit('leave', { url: url.href });
-      await c.tween('u', 0, 1, 2000);
+      await c.tween('u', 0, 1, KINDS[kind].leave);
       if (!c.alive) return;
       if (picked) url.searchParams.set(MODE, picked);
       url.hash = (url.hash ? url.hash + '&' : '#') + `${KEY}=2.${c.cell}.${c.t0}.${planet}.${kind}`;
@@ -811,7 +1044,7 @@ async function arrive(frame, anchor) {
     root.style.removeProperty('background');
     if (anchor) { let id = anchor; try { id = decodeURIComponent(anchor); } catch {} document.getElementById(id)?.scrollIntoView({ behavior: 'instant' }); }
     const page = pageSource(e); emit('arrive');
-    if (ride) { s.a = page; await c.tween('u', 0, 1, 2100); }
+    if (ride) { s.a = page; await c.tween('u', 0, 1, KINDS[frame.kind].arrive); }
     else {
     s.b = page;
     await c.tween('morph', 0, 1, 1000);
@@ -918,9 +1151,9 @@ class PelicanLoaderElement extends HTMLElement {
     if (!e || !w || !h) return;
     this.ride?.free(); this.ride = null; e.state.ride = 0; e.state.rider = null;
     if (this.hasAttribute('ride')) {
-      e.resize(w, h, +this.getAttribute('cell') || cellSize(w));
-      this.ride = newRide(RIDES.indexOf(this.getAttribute('ride')), e, w, h, Math.max(0, PLANETS.indexOf(this.getAttribute('planet'))), this.getAttribute('sign') || '');
-      e.state.ride = 2; e.state.front = -1; e.state.a = e.state.b; this.tick(); return;
+      const kind = kindOf(this.getAttribute('ride')); e.resize(w, h, +this.getAttribute('cell') || cellSize(w, kind));
+      this.ride = newRide(kind, e, w, h, Math.max(0, PLANETS.indexOf(this.getAttribute('planet'))), this.getAttribute('sign') || '');
+      e.state.ride = 2; e.state.front = -1; e.state.a = this.ride.source; this.tick(); return;
     }
     if (!this.imgs?.length) return;
     e.resize(w, h, +this.getAttribute('cell') || cellSize(w));
@@ -937,7 +1170,7 @@ class PelicanLoaderElement extends HTMLElement {
     const e = this.engine; if (!e || !this.shown) return;
     if (this.ride) {                  // set .at to a number of seconds to freeze on an exact frame
       const t = this.at ?? (reduced() ? 1 : (performance.now() - this.start) / 1000);
-      e.state.time = t; this.ride.paint(t, .5); e.draw();
+      e.state.time = t; this.ride.paint(t, .5); this.ride.draw ? this.ride.draw() : e.draw();
       if (this.at == null && !reduced()) this.raf = requestAnimationFrame(() => this.tick());
       return;
     }
@@ -974,6 +1207,6 @@ if (playing) arrive(hand.frame, hand.anchor);
 else {
   if (hand?.anchor) addEventListener('DOMContentLoaded', () => { let id = hand.anchor; try { id = decodeURIComponent(id); } catch {} document.getElementById(id)?.scrollIntoView(); }, { once: true });
   if (!reduced() && (cfg.intro || picked) && (cfg.image || cfg.ride) && document.readyState === 'loading')
-    arrive(cfg.ride ? { ride: true, cell: cfg.cell || cellSize(innerWidth), t0: Date.now(), planet: Math.max(0, PLANETS.indexOf(cfg.rideHere || cfg.rideTo)), kind: kindOf(cfg.ride) } : null, hand?.anchor);
+    arrive(cfg.ride ? { ride: true, cell: cfg.cell || cellSize(innerWidth, kindOf(cfg.ride)), t0: Date.now(), planet: Math.max(0, PLANETS.indexOf(cfg.rideHere || cfg.rideTo)), kind: kindOf(cfg.ride) } : null, hand?.anchor);
 }
 })();
