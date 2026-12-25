@@ -701,7 +701,7 @@ export async function startWow(model, { neighbours, shortName, statusLabel, layo
   const HOLES = [
     { href: 'rabbit-hole/', title: 'A rabbit hole to explore', date: '24 December 2026',
       hint: 'click to fall in', at: [4.6, 2.2], color: 0xb67bff, ring: NEON, rgb: '182, 123, 255' },
-    { href: 'hiring/', title: 'Hiring: co-founders wanted', date: 'Open call',
+    { href: 'hiring/', title: 'Hiring: vibes wanted', date: 'Open call',
       hint: 'click to fall in', at: [-2.0, -5.1], color: 0xc8102e, ring: 0xffffff, rgb: '255, 74, 94' },
   ];
   const holes = marsNode ? HOLES.map((cfg) => {
